@@ -5,3 +5,7 @@ Install_Choco_Software12.ps1
 # Protokolle, Testausgaben, Bildschirmfotos
 *.log
 *.png
+
+# Bebilderte Anleitung für Umsteiger (PDF, Druckvorlage, Skripte) – nur lokal, nicht auf GitHub
+Umstieg-Anleitung/
+*.pdf

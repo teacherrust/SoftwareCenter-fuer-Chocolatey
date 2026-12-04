@@ -13,6 +13,7 @@ Eine grafische Oberfläche im App-Store-Stil für den Windows-Paketmanager [Choc
 - Reiter „Konsole“ für Profis: die nächsten choco-Befehle ansehen und ändern, eigene Befehle ausführen
 - Oberfläche auf Deutsch oder Englisch
 - „Auf diesem Computer installieren“: Programme-Ordner, Startmenü und Eintrag unter Windows-Einstellungen → Apps
+- Findet neue Versionen (Releases) auf GitHub und aktualisiert sich nach Rückfrage selbst
 
 ## Voraussetzungen
 
@@ -30,6 +31,7 @@ Alles Weitere, auch wie man die Vorauswahl in `programme.json` pflegt, steht in 
 
 - Das Software-Center ist ein privates Freizeitprojekt und **kein Produkt von Chocolatey Software, Inc.** „Chocolatey“ ist eine Marke von Chocolatey Software, Inc. Für die Pakete im Chocolatey-Katalog sind deren Betreuer verantwortlich.
 - `SoftwareCenter.ps1` muss als UTF-8 mit BOM und mit Windows-Zeilenenden (CRLF) gespeichert bleiben. Die Datei `.gitattributes` sorgt dafür, dass Git daran nichts ändert.
+- Neue Versionen erreichen installierte Software-Center nur über ein GitHub-Release. Der Tag muss `v` + `$AppVersion` lauten (z. B. `v1.9`).
 
 ## Lizenz
 
@@ -52,6 +54,7 @@ An app-store-style graphical front end for the Windows package manager [Chocolat
 - “Console” tab for experts: view and edit the next choco commands, run your own commands
 - User interface in German or English
 - “Install on this computer”: Program Files folder, Start menu and an entry under Windows Settings → Apps
+- Finds new versions (releases) on GitHub and updates itself after asking
 
 ## Requirements
 
@@ -70,6 +73,7 @@ The detailed manual ([ANLEITUNG.md](ANLEITUNG.md)) is in German. For English tex
 
 - The Software-Center is a private spare-time project and **not a product of Chocolatey Software, Inc.** “Chocolatey” is a trademark of Chocolatey Software, Inc. The packages in the Chocolatey catalog are the responsibility of their maintainers.
 - `SoftwareCenter.ps1` must stay saved as UTF-8 with BOM and with Windows line endings (CRLF). The `.gitattributes` file makes sure Git does not change that.
+- New versions only reach installed copies through a GitHub release. Its tag must be `v` + `$AppVersion` (e.g. `v1.9`).
 
 ## License
 

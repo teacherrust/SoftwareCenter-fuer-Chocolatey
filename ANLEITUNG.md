@@ -1,6 +1,6 @@
 # Software-Center für Chocolatey
 
-**Version 1.8** · © 2026 Volker Rust (mit Hilfe von KI erstellt) · MIT-Lizenz (siehe `LICENSE`)
+**Version 1.9** · © 2026 Volker Rust (mit Hilfe von KI erstellt) · MIT-Lizenz (siehe `LICENSE`)
 
 Grafische Oberfläche im App-Store-Stil. Kollegen können damit Programme installieren, aktualisieren und entfernen, ohne die Kommandozeile zu benutzen.
 
@@ -142,10 +142,24 @@ Unter **Einstellungen → Software-Center auf diesem Computer** kopiert der Knop
 - Kopiert werden `SoftwareCenter.ps1`, `programme.json`, `LICENSE`, `ANLEITUNG.md` und `README.md`. Liegt dort schon eine andere `programme.json`, fragt das Software-Center, ob sie ersetzt werden soll (die alte wird als `programme.json.bak` gesichert) oder bleibt.
 - Verknüpfungen aus `Verknuepfung anlegen.cmd`, die auf eine andere Kopie zeigen, werden entfernt. So steht „Software-Center“ nicht doppelt im Startmenü.
 - Einstellungen und automatische Updates bleiben, wie sie sind. Zum Schluss bietet das Software-Center an, gleich die installierte Version zu starten.
-- **Neue Version einspielen**: die neue Kopie (z. B. aus dem heruntergeladenen ZIP) starten und **„Installierte Version aktualisieren“** klicken.
+- **Neue Version einspielen**: geht ab Version 1.9 von selbst, siehe „Neue Version des Software-Centers“. Von Hand: die neue Kopie (z. B. aus dem heruntergeladenen ZIP) starten und **„Installierte Version aktualisieren“** klicken.
 - **Deinstallieren** (in den Einstellungen oder unter Apps) entfernt die Programmdateien, die Verknüpfungen und den Eintrag unter Apps. Programme, die mit Chocolatey installiert wurden, bleiben. Sind automatische Updates eingerichtet, fragt das Software-Center, ob sie mit entfernt werden sollen. Bei „Nein“ laufen sie weiter, auch ohne Software-Center.
 
 Wer den Ordner zentral auf einem Netzlaufwerk ablegt (siehe „Verteilen“), braucht die Installation nicht.
+
+### Neue Version des Software-Centers
+
+Beim Start schaut das Software-Center höchstens einmal am Tag auf GitHub nach, ob es eine neue Version gibt. Maßgeblich ist das neueste **Release** auf der Projektseite, nicht jede einzelne Änderung im Code. Die Prüfung läuft im Hintergrund und hält nichts auf. Ohne Internet passiert einfach nichts.
+
+- Gibt es eine neue Version, fragt das Software-Center einmal nach, ob es sie jetzt übernehmen soll. Es fragt erst, wenn gerade nichts installiert oder aktualisiert wird. Bei „Nein“ fragt es für diese Version nicht noch einmal.
+- Danach zeigt die Statuszeile unten den Knopf **„Version … verfügbar“**. Unter **Einstellungen → Software-Center auf diesem Computer** stehen die Knöpfe **„Was ist neu?“** (öffnet die Release-Seite), **„Nach neuer Version suchen“** (prüft sofort) und **„Jetzt aktualisieren“**.
+- Beim Aktualisieren lädt das Software-Center das Release herunter, prüft es (Skript fehlerfrei lesbar, Versionsnummer passt, `programme.json` gültig) und spielt es in `C:\Program Files\SoftwareCenter` ein. Danach startet es neu. Einstellungen und automatische Updates bleiben, wie sie sind.
+- **`programme.json`**: Wurde die Vorauswahl nicht verändert, wird sie durch die neue ersetzt (die alte wird als `programme.json.bak` gesichert). Wurde sie angepasst, bleibt sie, wie sie ist. Die neue Vorauswahl liegt dann als `programme.json.neu` daneben und kann von Hand übernommen werden.
+- Aktualisiert wird immer die **installierte** Version (siehe oben). Ist das Software-Center auf dem Computer nicht installiert (z. B. Ordner auf einem Netzlaufwerk), bietet es stattdessen an, die Download-Seite zu öffnen.
+- Wann zuletzt geprüft wurde und für welche Version schon gefragt wurde, steht in `C:\ProgramData\SoftwareCenter\selbstupdate.json`. Wer die Datei löscht, bekommt beim nächsten Start wieder die Frage.
+- Version 1.8 und älter kennen das noch nicht. Dort einmal von Hand auf 1.9 aktualisieren (siehe oben), danach geht es von selbst.
+
+**Für die Betreuung des Projekts:** Eine neue Version erreicht die Rechner erst, wenn es dazu ein Release gibt. Dafür in `SoftwareCenter.ps1` `$AppVersion` erhöhen, Änderungen hochladen und auf GitHub ein Release mit dem Tag `v` + Versionsnummer anlegen (z. B. `v1.9`). Tag und `$AppVersion` müssen genau übereinstimmen, sonst lehnt das Software-Center den Download ab. Jede Version braucht ihr eigenes Release, denn daran erkennt das Software-Center, ob `programme.json` auf einem Rechner verändert wurde.
 
 ### Sprache · Language
 
@@ -225,6 +239,10 @@ Es gibt zwei Wege:
 MIT-Lizenz, © 2026 Volker Rust (mit Hilfe von KI erstellt). Das Software-Center darf frei benutzt, kopiert, verändert und weitergegeben werden, auch an andere Schulen. Der Copyright-Hinweis und der Lizenztext (Datei `LICENSE`) müssen dabei erhalten bleiben. Es gibt keine Gewährleistung.
 
 ## Änderungen
+
+### 1.9
+- **Neue Version des Software-Centers**: Beim Start wird höchstens einmal am Tag auf GitHub nach einem neuen Release gesucht. Das Software-Center fragt dann einmal, ob es die neue Version übernehmen soll, und zeigt einen Hinweis in der Statuszeile. In den Einstellungen gibt es dazu „Was ist neu?“, „Nach neuer Version suchen“ und „Jetzt aktualisieren“.
+- Eine angepasste `programme.json` bleibt beim Aktualisieren erhalten. Die neue Vorauswahl liegt dann als `programme.json.neu` daneben.
 
 ### 1.8
 - **Englische Oberfläche**: Unter Einstellungen → „Sprache · Language“ lässt sich auf Englisch umstellen (Standard: Deutsch). Das gilt für Oberfläche, Meldungen, Protokoll und automatische Updates. Englische Texte in `programme.json` stehen in Feldern mit der Endung `_en`. Neuer Startparameter `-Language de|en`.

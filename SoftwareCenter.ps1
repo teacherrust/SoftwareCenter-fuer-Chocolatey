@@ -38,8 +38,11 @@
     Version 1.8: Oberfläche auf Deutsch oder Englisch (Einstellungen → Sprache); „Auf diesem Computer installieren“
     (Programme-Ordner, Startmenü, Eintrag unter „Apps“, Deinstallation); Knopf „Details des Paketes ansehen“.
 
+    Version 1.9: Sucht beim Start (höchstens einmal am Tag) auf GitHub nach einem neuen Release und bietet an,
+    sich selbst zu aktualisieren: laden, prüfen, ersetzen, neu starten. Eine angepasste programme.json bleibt.
+
 .NOTES
-    Version: 1.8
+    Version: 1.9
     Copyright (c) 2026 Volker Rust (mit Hilfe von KI erstellt)
     Lizenz:  MIT – siehe Datei LICENSE
     Projekt: https://github.com/teacherrust/SoftwareCenter-fuer-Chocolatey
@@ -69,7 +72,7 @@ $AppDir     = Split-Path -Parent $MyInvocation.MyCommand.Path
 $ScriptPath = $MyInvocation.MyCommand.Path
 $PsExe      = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
 $AppName    = 'Software-Center'
-$AppVersion = '1.8'
+$AppVersion = '1.9'
 $AppUrl     = 'https://github.com/teacherrust/SoftwareCenter-fuer-Chocolatey'
 
 #region ---------- Sprache: Deutsch (Standard) oder Englisch ----------
@@ -188,6 +191,46 @@ Die installierte Version jetzt starten und dieses Fenster schließen? ⇒ Start 
 Bitte warten, bis alle Vorgänge abgeschlossen sind. ⇒ Please wait until all tasks have finished.
 Dieses Fenster wird jetzt geschlossen. ⇒ This window will now close.
 Das Software-Center konnte nicht neu gestartet werden: ⇒ The Software-Center could not be restarted:
+
+# Neue Version des Software-Centers (Selbstaktualisierung)
+Updates des Software-Centers ⇒ Software-Center updates
+Nach neuer Version suchen ⇒ Check for a new version
+Sucht beim Start höchstens einmal am Tag auf GitHub nach einem neuen Release. Eine neue Version wird erst nach Ihrer Zustimmung geladen, geprüft und übernommen. ⇒ Checks GitHub for a new release at most once a day at startup. A new version is only downloaded, checked and installed after you agree.
+Jetzt aktualisieren ⇒ Update now
+Herunterladen … ⇒ Download …
+Was ist neu? ⇒ What's new?
+Öffnet die Seite des Releases auf GitHub ⇒ Opens the release page on GitHub
+Neue Version des Software-Centers verfügbar – klicken zum Aktualisieren ⇒ New version of the Software-Center available – click to update
+Version {0} verfügbar ⇒ Version {0} available
+Neue Version {0} verfügbar. ⇒ New version {0} available.
+Suche nach einer neuen Version … ⇒ Checking for a new version …
+Lade Version {0} … ⇒ Downloading version {0} …
+Lade Version {0} des Software-Centers … ⇒ Downloading version {0} of the Software-Center …
+Auf dem neuesten Stand – zuletzt geprüft: {0}. ⇒ Up to date – last checked: {0}.
+Noch nicht geprüft. ⇒ Not checked yet.
+Eine neue Version des Software-Centers ist verfügbar: {0} (installiert: {1}). ⇒ A new version of the Software-Center is available: {0} (installed: {1}).
+Jetzt aktualisieren? Die neue Version wird von GitHub geladen und geprüft, ersetzt das Programm im Programme-Ordner und startet danach neu. Einstellungen und automatische Updates bleiben erhalten. ⇒ Update now? The new version is downloaded from GitHub and checked, replaces the program in the Program Files folder and then restarts. Settings and automatic updates are kept.
+Eine neue Version des Software-Centers ist verfügbar: {0} (diese Kopie: {1}). ⇒ A new version of the Software-Center is available: {0} (this copy: {1}).
+Diese Kopie ist nicht auf dem Computer installiert und wird deshalb nicht selbst ersetzt. Die Seite zum Herunterladen öffnen? ⇒ This copy is not installed on the computer and is therefore not replaced automatically. Open the download page?
+Das Software-Center ist auf dem neuesten Stand (Version {0}). ⇒ The Software-Center is up to date (version {0}).
+Die Suche nach einer neuen Version ist fehlgeschlagen: ⇒ Checking for a new version failed:
+Suche nach einer neuen Version des Software-Centers fehlgeschlagen: {0} ⇒ Checking for a new version of the Software-Center failed: {0}
+Neue Version des Software-Centers gefunden: {0} ⇒ New version of the Software-Center found: {0}
+Lade Version {0} des Software-Centers von GitHub … ⇒ Downloading version {0} of the Software-Center from GitHub …
+Die neue Version konnte nicht übernommen werden. Es wurde nichts verändert. ⇒ The new version could not be installed. Nothing was changed.
+Aktualisierung des Software-Centers fehlgeschlagen: {0} ⇒ Updating the Software-Center failed: {0}
+Bitte warten, bis alle Vorgänge abgeschlossen sind, und dann erneut „Jetzt aktualisieren“ klicken. ⇒ Please wait until all tasks have finished, then click “Update now” again.
+Die neue Version konnte nicht vollständig kopiert werden: ⇒ The new version could not be copied completely:
+Software-Center auf Version {0} aktualisiert ({1}). ⇒ Software-Center updated to version {0} ({1}).
+Das Software-Center wurde auf Version {0} aktualisiert. ⇒ The Software-Center was updated to version {0}.
+Die Programmauswahl (programme.json) auf diesem Computer ist angepasst und bleibt deshalb, wie sie ist. Die Auswahl der neuen Version liegt daneben als programme.json.neu. ⇒ The program selection (programme.json) on this computer has been customised and is therefore kept. The selection of the new version is saved next to it as programme.json.neu.
+Angepasste programme.json behalten, neue Auswahl als programme.json.neu gespeichert. ⇒ Customised programme.json kept, new selection saved as programme.json.neu.
+Das Software-Center startet jetzt neu. ⇒ The Software-Center will now restart.
+Im Download fehlt SoftwareCenter.ps1. ⇒ SoftwareCenter.ps1 is missing from the download.
+Die heruntergeladene Version lässt sich nicht einlesen: {0} ⇒ The downloaded version cannot be read: {0}
+In der heruntergeladenen Datei fehlt die Versionsnummer. ⇒ The downloaded file has no version number.
+Die heruntergeladene Datei hat Version {0} statt {1}. ⇒ The downloaded file has version {0} instead of {1}.
+Die programme.json der neuen Version ist ungültig: {0} ⇒ The programme.json of the new version is invalid: {0}
 
 # Kacheln, Listen, Knöpfe
 Installation ⇒ Installation
@@ -811,20 +854,28 @@ function Get-InstallInfo {
     return [pscustomobject]$info
 }
 
-function Install-SoftwareCenter([bool]$ReplaceConfig = $true) {
-    # Programm in den Programme-Ordner kopieren, Verknüpfungen für alle Benutzer anlegen, unter „Apps“ eintragen
+function Install-SoftwareCenter([bool]$ReplaceConfig = $true, [string]$SourceDir = $AppDir, [string]$Version = $AppVersion, [bool]$KeepNewConfig = $false) {
+    # Programm in den Programme-Ordner kopieren, Verknüpfungen für alle Benutzer anlegen, unter „Apps“ eintragen.
+    # SourceDir/Version: woher kopiert wird (bei der Selbstaktualisierung das entpackte Release).
+    # KeepNewConfig: Bleibt die vorhandene programme.json, kommt die neue Auswahl als programme.json.neu daneben.
     $dir = $script:InstallDir
     $target = Join-Path $dir 'SoftwareCenter.ps1'
     if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
     $copied = New-Object System.Collections.Generic.List[string]
-    if (-not (Test-SamePath $AppDir $dir)) {
+    $newConfig = $false
+    if (-not (Test-SamePath $SourceDir $dir)) {
         foreach ($f in $script:InstallFiles) {
-            $src = Join-Path $AppDir $f
+            $src = Join-Path $SourceDir $f
             if (-not (Test-Path -LiteralPath $src)) { continue }
             $dst = Join-Path $dir $f
             if ($f -eq 'programme.json' -and (Test-Path -LiteralPath $dst)) {
-                if (-not $ReplaceConfig) { continue }
-                if ([IO.File]::ReadAllText($dst) -ne [IO.File]::ReadAllText($src)) { Copy-Item -LiteralPath $dst -Destination ($dst + '.bak') -Force }
+                $same = ([IO.File]::ReadAllText($dst) -eq [IO.File]::ReadAllText($src))
+                if (-not $ReplaceConfig) {
+                    if ($KeepNewConfig -and -not $same) { Copy-Item -LiteralPath $src -Destination ($dst + '.neu') -Force; $newConfig = $true }
+                    continue
+                }
+                if (-not $same) { Copy-Item -LiteralPath $dst -Destination ($dst + '.bak') -Force }
+                if (Test-Path -LiteralPath ($dst + '.neu')) { Remove-Item -LiteralPath ($dst + '.neu') -Force }   # veraltet
             }
             Copy-Item -LiteralPath $src -Destination $dst -Force
             $copied.Add($f)
@@ -843,7 +894,7 @@ function Install-SoftwareCenter([bool]$ReplaceConfig = $true) {
     $size = 0
     foreach ($f in @(Get-ChildItem -LiteralPath $dir -File -ErrorAction SilentlyContinue)) { $size += $f.Length }
     $vals = [ordered]@{
-        DisplayName = (T 'Software-Center für Chocolatey'); DisplayVersion = $AppVersion; Publisher = 'Volker Rust'
+        DisplayName = (T 'Software-Center für Chocolatey'); DisplayVersion = $Version; Publisher = 'Volker Rust'
         InstallLocation = $dir; DisplayIcon = $(if ($icon) { $icon } else { $PsExe }); URLInfoAbout = $AppUrl
         UninstallString = '"' + $PsExe + '" -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + $target + '" -Uninstall'
         InstallDate = (Get-Date).ToString('yyyyMMdd')
@@ -860,7 +911,7 @@ function Install-SoftwareCenter([bool]$ReplaceConfig = $true) {
         $s = Get-ShortcutScript $l
         if ($s -and -not (Test-SamePath $s $target)) { Remove-Item -LiteralPath $l -Force; $removed++ }
     }
-    return [pscustomobject]@{ Dir = $dir; Script = $target; Copied = $copied.ToArray(); RemovedUserShortcuts = $removed }
+    return [pscustomobject]@{ Dir = $dir; Script = $target; Copied = $copied.ToArray(); RemovedUserShortcuts = $removed; NewConfig = $newConfig }
 }
 
 function Uninstall-SoftwareCenter([bool]$RemoveAutoUpdate) {
@@ -875,7 +926,7 @@ function Uninstall-SoftwareCenter([bool]$RemoveAutoUpdate) {
         if ((Test-Path -LiteralPath $l) -and (Test-SamePath (Get-ShortcutScript $l) $target)) { Remove-Item -LiteralPath $l -Force }
     }
     if (Test-Path -LiteralPath $script:UninstallKey) { Remove-Item -LiteralPath $script:UninstallKey -Recurse -Force }
-    $files = @($script:InstallFiles) + @('programme.json.bak', 'SoftwareCenter.ico')
+    $files = @($script:InstallFiles) + @('programme.json.bak', 'programme.json.neu', 'SoftwareCenter.ico')
     if ($RemoveAutoUpdate) {
         try { Unregister-ScheduledTask -TaskName $script:AutoTaskName -TaskPath $script:AutoTaskPath -Confirm:$false -ErrorAction Stop } catch { }
     }
@@ -2114,6 +2165,21 @@ function Invoke-Proc {
     return [pscustomobject]@{ ExitCode = $code; Lines = $lines.ToArray(); Error = ($errors -join "`n") }
 }
 
+function Save-Url {
+    param([string]$Url, [string]$Path, [int]$Timeout = 60000)
+    $req = [System.Net.HttpWebRequest]::Create($Url)
+    $req.Timeout = $Timeout
+    $req.ReadWriteTimeout = $Timeout
+    $req.UserAgent = 'ChocoGui-SoftwareCenter'
+    if ($req.Proxy) { $req.Proxy.Credentials = [System.Net.CredentialCache]::DefaultNetworkCredentials }
+    $resp = $req.GetResponse()
+    try {
+        $in = $resp.GetResponseStream()
+        $fs = [System.IO.File]::Create($Path)
+        try { $in.CopyTo($fs) } finally { $fs.Close(); $in.Close() }
+    } finally { $resp.Close() }
+}
+
 function Search-Api {
     param([string]$Term)
     $q = [Uri]::EscapeDataString($Term.Replace("'", "''"))
@@ -2342,6 +2408,63 @@ switch ($Kind) {
     'taskrun' {
         try { Start-ScheduledTask -TaskName $P.TaskName -TaskPath $P.TaskPath -ErrorAction Stop; return [pscustomobject]@{ Ok = $true; Error = '' } }
         catch { return [pscustomobject]@{ Ok = $false; Error = $_.Exception.Message } }
+    }
+
+    'selfcheck' {
+        # Neuestes Release: /releases/latest leitet auf /releases/tag/<Tag> weiter. Bewusst ohne GitHub-API –
+        # die erlaubt ohne Anmeldung nur 60 Abfragen pro Stunde je Internetanschluss (eine ganze Schule).
+        try {
+            $req = [System.Net.HttpWebRequest]::Create($P.Repo.TrimEnd('/') + '/releases/latest')
+            $req.Method = 'HEAD'
+            $req.AllowAutoRedirect = $false
+            $req.Timeout = 15000
+            $req.ReadWriteTimeout = 15000
+            $req.UserAgent = 'ChocoGui-SoftwareCenter'
+            if ($req.Proxy) { $req.Proxy.Credentials = [System.Net.CredentialCache]::DefaultNetworkCredentials }
+            $resp = $req.GetResponse()
+            try { $loc = [string]$resp.Headers['Location'] } finally { $resp.Close() }
+            $tag = ''
+            if ($loc -match '/releases/tag/([^/?#]+)/?$') { $tag = [Uri]::UnescapeDataString($matches[1]) }
+            return [pscustomobject]@{ Ok = $true; Tag = $tag; Version = ($tag -replace '^[vV]', ''); Error = '' }
+        } catch {
+            $m = $_.Exception.Message
+            if ($_.Exception.InnerException) { $m = $_.Exception.InnerException.Message }
+            return [pscustomobject]@{ Ok = $false; Tag = ''; Version = ''; Error = $m }
+        }
+    }
+
+    'selfdownload' {
+        # Release laden, entpacken und prüfen. Kopiert wird erst im Fenster (Complete-SelfUpdate).
+        try {
+            New-Item -ItemType Directory -Path $P.TempDir -Force | Out-Null
+            $zip = Join-Path $P.TempDir 'release.zip'
+            Save-Url ($P.Repo.TrimEnd('/') + '/archive/refs/tags/' + [Uri]::EscapeDataString($P.Tag) + '.zip') $zip
+            Add-Type -AssemblyName System.IO.Compression.FileSystem
+            $out = Join-Path $P.TempDir 'inhalt'
+            [System.IO.Compression.ZipFile]::ExtractToDirectory($zip, $out)
+            $main = @(Get-ChildItem -LiteralPath $out -Recurse -File -Filter 'SoftwareCenter.ps1' | Sort-Object { $_.FullName.Length }) | Select-Object -First 1
+            if (-not $main) { throw (T 'Im Download fehlt SoftwareCenter.ps1.') }
+            $errs = $null
+            [void][System.Management.Automation.Language.Parser]::ParseFile($main.FullName, [ref]$null, [ref]$errs)
+            if ($errs) { throw ((T 'Die heruntergeladene Version lässt sich nicht einlesen: {0}') -f $errs[0].Message) }
+            $text = [System.IO.File]::ReadAllText($main.FullName)
+            if ($text -notmatch '(?m)^\$AppVersion\s*=\s*''([^'']+)''') { throw (T 'In der heruntergeladenen Datei fehlt die Versionsnummer.') }
+            $ver = $matches[1]
+            if ($ver -ne $P.Version) { throw ((T 'Die heruntergeladene Datei hat Version {0} statt {1}.') -f $ver, $P.Version) }
+            $cfg = Join-Path $main.DirectoryName 'programme.json'
+            if (Test-Path -LiteralPath $cfg) {
+                try { $null = [System.IO.File]::ReadAllText($cfg) | ConvertFrom-Json -ErrorAction Stop }
+                catch { throw ((T 'Die programme.json der neuen Version ist ungültig: {0}') -f $_.Exception.Message) }
+            }
+            # programme.json des installierten Releases – daran sieht man, ob die Auswahl auf diesem Computer angepasst wurde
+            $official = $null
+            if ($P.CurrentTag) { try { $official = Get-Url ($P.RawUrl.TrimEnd('/') + '/' + [Uri]::EscapeDataString($P.CurrentTag) + '/programme.json') 15000 } catch { } }
+            return [pscustomobject]@{ Ok = $true; Dir = $main.DirectoryName; Version = $ver; OfficialConfig = $official; Error = '' }
+        } catch {
+            $m = $_.Exception.Message
+            if ($_.Exception.InnerException) { $m = $_.Exception.InnerException.Message }
+            return [pscustomobject]@{ Ok = $false; Dir = ''; Version = ''; OfficialConfig = $null; Error = $m }
+        }
     }
 }
 '@
@@ -3607,6 +3730,20 @@ $Xaml = @'
                             ToolTip="Startet das installierte Software-Center und schließt dieses Fenster"/>
                     <Button x:Name="BtnUninstallApp" Style="{StaticResource SecondaryButton}" Content="Deinstallieren …" Margin="8,0,0,0"/>
                   </StackPanel>
+                  <Border Height="1" Background="{StaticResource Stroke}" Margin="0,16,0,14"/>
+                  <DockPanel>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0">
+                      <Button x:Name="BtnAppReleaseNotes" Style="{StaticResource SubtleButton}" Content="Was ist neu?" Margin="0,0,8,0" Visibility="Collapsed"
+                              ToolTip="Öffnet die Seite des Releases auf GitHub"/>
+                      <Button x:Name="BtnAppUpdateCheck" Style="{StaticResource SecondaryButton}" Content="Nach neuer Version suchen"
+                              ToolTip="Sucht beim Start höchstens einmal am Tag auf GitHub nach einem neuen Release. Eine neue Version wird erst nach Ihrer Zustimmung geladen, geprüft und übernommen."/>
+                      <Button x:Name="BtnAppUpdateNow" Style="{StaticResource PrimaryButton}" Content="Jetzt aktualisieren" Margin="8,0,0,0" Visibility="Collapsed"/>
+                    </StackPanel>
+                    <StackPanel VerticalAlignment="Center">
+                      <TextBlock Text="Updates des Software-Centers" FontWeight="SemiBold"/>
+                      <TextBlock x:Name="AppUpdateText" Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap" Margin="0,3,0,0"/>
+                    </StackPanel>
+                  </DockPanel>
                 </StackPanel>
               </Border>
               <Border Style="{StaticResource Panel}">
@@ -3794,7 +3931,16 @@ $Xaml = @'
           </StackPanel>
         </Button>
       </StackPanel>
-      <TextBlock x:Name="ChocoInfo" Grid.Column="3" Foreground="#8A8A8A" FontSize="12" VerticalAlignment="Center"/>
+      <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
+        <Button x:Name="BtnAppUpdate" Style="{StaticResource SubtleButton}" MinHeight="24" Padding="10,2" Margin="0,0,10,0" Visibility="Collapsed"
+                Foreground="{StaticResource Accent}" ToolTip="Neue Version des Software-Centers verfügbar – klicken zum Aktualisieren">
+          <StackPanel Orientation="Horizontal">
+            <TextBlock Text="&#xE896;" Style="{StaticResource Icon}" FontSize="12"/>
+            <TextBlock x:Name="AppUpdateBadgeText" Margin="6,0,0,0" FontWeight="SemiBold"/>
+          </StackPanel>
+        </Button>
+        <TextBlock x:Name="ChocoInfo" Foreground="#8A8A8A" FontSize="12" VerticalAlignment="Center"/>
+      </StackPanel>
     </Grid>
   </Grid>
 </Window>
@@ -5994,6 +6140,7 @@ function Update-StatusBar {
     elseif ($script:ListRunning -and -not $script:InstalledLoaded) { $text = T 'Ermittle installierte Programme …' }
     elseif ($script:OutdatedRunning) { $text = T 'Suche nach Updates …' }
     elseif ($script:SearchBusy)      { $text = T 'Suche …' }
+    elseif ($script:SelfUpdating)    { $text = (T 'Lade Version {0} des Software-Centers …') -f $script:SelfState.version }
     else {
         $busy = $false; $text = $script:IdleStatus
         if ($script:HeldOps.Count -gt 0) { $text = Get-CountText $script:HeldOps.Count (T '{0} Vorgang wartet in der Konsole auf „Ausführen“.') (T '{0} Vorgänge warten in der Konsole auf „Ausführen“.') }
@@ -6190,7 +6337,7 @@ function Watch-AutoUpdate {
 #region ---------- Einstellungen: Installation auf diesem Computer, Sprache ----------
 function Test-AppBusy {
     return [bool]($script:CurrentOp -or $script:OpQueue.Count -gt 0 -or $script:HeldOps.Count -gt 0 -or $script:CleanupRunning -or
-                  $script:BootstrapRunning -or $script:ConRunner -or $script:Preparing)
+                  $script:BootstrapRunning -or $script:ConRunner -or $script:Preparing -or $script:SelfUpdating)
 }
 
 function Restart-SoftwareCenter([string]$Script = $ScriptPath, [string]$Lang = $script:LangSetting) {
@@ -6208,6 +6355,210 @@ function Compare-AppVersion([string]$A, [string]$B) {
     $x = $null; $y = $null
     if (-not [version]::TryParse($A, [ref]$x) -or -not [version]::TryParse($B, [ref]$y)) { return 0 }
     return $x.CompareTo($y)
+}
+
+# ---- Neue Version des Software-Centers (Selbstaktualisierung über GitHub-Releases) ----
+# Beim Start höchstens einmal am Tag nach dem neuesten Release fragen; eine neue Version erst nach Zustimmung laden,
+# prüfen und in den Programme-Ordner kopieren. Nur ein veröffentlichtes Release zählt, nicht jeder Stand auf main.
+$script:SelfRepoUrl       = $AppUrl
+$script:SelfRawUrl        = 'https://raw.githubusercontent.com/teacherrust/SoftwareCenter-fuer-Chocolatey'
+$script:SelfStatePath     = $null
+$script:SelfState         = @{ geprueft = ''; tag = ''; version = ''; gefragt = '' }
+$script:SelfChecking      = $false
+$script:SelfUpdating      = $false
+$script:SelfPromptPending = $false
+
+function Read-SelfUpdateState {
+    $st = @{ geprueft = ''; tag = ''; version = ''; gefragt = '' }
+    try {
+        if ($script:SelfStatePath -and (Test-Path -LiteralPath $script:SelfStatePath)) {
+            $j = Get-Content -LiteralPath $script:SelfStatePath -Raw -Encoding UTF8 | ConvertFrom-Json
+            foreach ($k in @($st.Keys)) { if ($j.$k) { $st[$k] = [string]$j.$k } }
+        }
+    } catch { }
+    return $st
+}
+
+function Save-SelfUpdateState {
+    if (-not $script:SelfStatePath) { return }
+    try { [System.IO.File]::WriteAllText($script:SelfStatePath, (ConvertTo-Json ([pscustomobject]$script:SelfState)), (New-Object System.Text.UTF8Encoding($false))) } catch { }
+}
+
+function Get-SelfBaseVersion {
+    # Die Version, die eine Aktualisierung ersetzen würde: die installierte – sonst diese Kopie
+    $i = Get-InstallInfo
+    if ($i.Installed -and $i.Version) { return $i.Version }
+    return $AppVersion
+}
+
+function Test-SelfUpdateAvailable {
+    $v = $script:SelfState.version
+    return [bool]($v -and (Compare-AppVersion $v (Get-SelfBaseVersion)) -gt 0)
+}
+
+function Get-SelfReleaseUrl {
+    $base = $script:SelfRepoUrl.TrimEnd('/')
+    if ($script:SelfState.tag) { return $base + '/releases/tag/' + [Uri]::EscapeDataString($script:SelfState.tag) }
+    return $base + '/releases'
+}
+
+function Get-ComparableText([string]$Text) {
+    if (-not $Text) { return '' }
+    return $Text.Replace("`r`n", "`n").TrimStart([char]0xFEFF).TrimEnd()
+}
+
+function Update-SelfUpdateUI {
+    $st = $script:SelfState
+    $avail = Test-SelfUpdateAvailable
+    if ($script:SelfUpdating)     { $text = (T 'Lade Version {0} …') -f $st.version }
+    elseif ($script:SelfChecking) { $text = T 'Suche nach einer neuen Version …' }
+    elseif ($avail)               { $text = (T 'Neue Version {0} verfügbar.') -f $st.version }
+    elseif ($st.geprueft) {
+        $when = $st.geprueft
+        $d = [datetime]::MinValue
+        if ([datetime]::TryParse($st.geprueft, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::RoundtripKind, [ref]$d)) { $when = $d.ToString('g', $script:Culture) }
+        $text = (T 'Auf dem neuesten Stand – zuletzt geprüft: {0}.') -f $when
+    }
+    else { $text = T 'Noch nicht geprüft.' }
+    $ui.AppUpdateText.Text = $text
+    $show = $(if ($avail -and -not $script:SelfUpdating) { 'Visible' } else { 'Collapsed' })
+    $ui.BtnAppUpdateNow.Content = $(if ((Get-InstallInfo).Installed) { T 'Jetzt aktualisieren' } else { T 'Herunterladen …' })
+    $ui.BtnAppUpdateNow.Visibility = $show
+    $ui.BtnAppReleaseNotes.Visibility = $(if ($avail) { 'Visible' } else { 'Collapsed' })
+    $ui.BtnAppUpdateCheck.IsEnabled = -not ($script:SelfChecking -or $script:SelfUpdating)
+    $ui.AppUpdateBadgeText.Text = (T 'Version {0} verfügbar') -f $st.version
+    $ui.BtnAppUpdate.Visibility = $show
+}
+
+function Start-SelfUpdateCheck([bool]$Manual = $false) {
+    if ($script:SelfChecking -or $script:SelfUpdating) { return }
+    if (-not $Manual -and $script:SelfState.geprueft) {
+        # Heute schon nachgesehen: das gespeicherte Ergebnis gilt
+        $last = [datetime]::MinValue
+        if ([datetime]::TryParse($script:SelfState.geprueft, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::RoundtripKind, [ref]$last) -and
+            [Math]::Abs(((Get-Date) - $last).TotalHours) -lt 20) {
+            $script:SelfPromptPending = $true
+            Update-SelfUpdateUI
+            return
+        }
+    }
+    $script:SelfChecking = $true
+    Update-SelfUpdateUI
+    Start-Worker -Kind 'selfcheck' -P @{ Repo = $script:SelfRepoUrl } -Context $Manual -OnDone {
+        param($r, $err, $manual)
+        $script:SelfChecking = $false
+        if ($r -and $r.Ok) {
+            $script:SelfState.geprueft = (Get-Date).ToString('o')
+            $script:SelfState.tag = [string]$r.Tag
+            $script:SelfState.version = [string]$r.Version
+            Save-SelfUpdateState
+            if (Test-SelfUpdateAvailable) { Write-Log ((T 'Neue Version des Software-Centers gefunden: {0}') -f $r.Version) }
+        } else {
+            $msg = $(if ($r) { $r.Error } else { $err })
+            Write-Log ((T 'Suche nach einer neuen Version des Software-Centers fehlgeschlagen: {0}') -f $msg)
+            if ($manual) { [void](Show-Message ((T 'Die Suche nach einer neuen Version ist fehlgeschlagen:') + "`n`n" + $msg) -Icon Warning -Owner $script:Window) }
+        }
+        Update-SelfUpdateUI
+        if (-not $manual) { $script:SelfPromptPending = $true }
+        elseif ($r -and $r.Ok) {
+            if (Test-SelfUpdateAvailable) { Show-SelfUpdateQuestion }
+            else { [void](Show-Message ((T 'Das Software-Center ist auf dem neuesten Stand (Version {0}).') -f (Get-SelfBaseVersion)) -Owner $script:Window) }
+        }
+    }
+}
+
+function Request-SelfUpdatePrompt {
+    # Beim Start einmal je neuer Version fragen; danach bleibt der Hinweis in der Statuszeile und in den Einstellungen
+    if (-not (Test-SelfUpdateAvailable)) { return }
+    $v = $script:SelfState.version
+    if ($script:SelfState.gefragt -eq $v) { return }
+    $script:SelfState.gefragt = $v
+    Save-SelfUpdateState
+    Show-SelfUpdateQuestion
+}
+
+function Show-SelfUpdateQuestion {
+    if (-not (Test-SelfUpdateAvailable)) { Update-SelfUpdateUI; return }
+    $v = $script:SelfState.version
+    $info = Get-InstallInfo
+    if (-not $info.Installed) {
+        $q = ((T 'Eine neue Version des Software-Centers ist verfügbar: {0} (diese Kopie: {1}).') -f $v, $AppVersion) + "`n`n" +
+             (T 'Diese Kopie ist nicht auf dem Computer installiert und wird deshalb nicht selbst ersetzt. Die Seite zum Herunterladen öffnen?')
+        if ((Show-Message $q -Buttons YesNo -Icon Question -Owner $script:Window) -eq 'Yes') { Open-Url (Get-SelfReleaseUrl) }
+        return
+    }
+    $q = ((T 'Eine neue Version des Software-Centers ist verfügbar: {0} (installiert: {1}).') -f $v, $info.Version) + "`n`n" +
+         (T 'Jetzt aktualisieren? Die neue Version wird von GitHub geladen und geprüft, ersetzt das Programm im Programme-Ordner und startet danach neu. Einstellungen und automatische Updates bleiben erhalten.')
+    if ((Show-Message $q -Buttons YesNo -Icon Question -Owner $script:Window) -eq 'Yes') { Start-SelfUpdate }
+}
+
+function Start-SelfUpdate {
+    if ($script:SelfUpdating) { return }
+    if (Test-AppBusy) { [void](Show-Message (T 'Bitte warten, bis alle Vorgänge abgeschlossen sind.') -Owner $script:Window); return }
+    $info = Get-InstallInfo
+    if (-not $info.Installed) { Open-Url (Get-SelfReleaseUrl); return }
+    $st = $script:SelfState
+    # Tag des installierten Releases in derselben Schreibweise (z. B. „v1.9“) – für den Vergleich der programme.json
+    $prefix = $(if ($st.tag -match '^([vV])') { $matches[1] } else { '' })
+    $tmp = Join-Path $env:TEMP ('SoftwareCenter-Update-' + [guid]::NewGuid().ToString('N'))
+    $script:SelfUpdating = $true
+    Write-Log ((T 'Lade Version {0} des Software-Centers von GitHub …') -f $st.version)
+    Update-SelfUpdateUI
+    Start-Worker -Kind 'selfdownload' -P @{ Repo = $script:SelfRepoUrl; RawUrl = $script:SelfRawUrl; Tag = $st.tag; Version = $st.version
+                                            CurrentTag = ($prefix + $info.Version); TempDir = $tmp } -Context $tmp -OnDone {
+        param($r, $err, $tmp)
+        $script:SelfUpdating = $false
+        try { Complete-SelfUpdate $r $err }
+        finally { Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+}
+
+function Complete-SelfUpdate($r, $err) {
+    if (-not $r -or -not $r.Ok) {
+        $msg = $(if ($r) { $r.Error } else { $err })
+        Write-Log ((T 'Aktualisierung des Software-Centers fehlgeschlagen: {0}') -f $msg)
+        [void](Show-Message ((T 'Die neue Version konnte nicht übernommen werden. Es wurde nichts verändert.') + "`n`n" + $msg) -Icon Warning -Owner $script:Window)
+        Update-SelfUpdateUI
+        return
+    }
+    if (Test-AppBusy) {
+        [void](Show-Message (T 'Bitte warten, bis alle Vorgänge abgeschlossen sind, und dann erneut „Jetzt aktualisieren“ klicken.') -Owner $script:Window)
+        Update-SelfUpdateUI
+        return
+    }
+    $info = Get-InstallInfo
+    # Eine angepasste Programmauswahl nicht überschreiben: ersetzen nur, wenn sie der des installierten Releases entspricht
+    $replace = $true
+    $dst = Join-Path $info.Dir 'programme.json'
+    $src = Join-Path $r.Dir 'programme.json'
+    if ((Test-Path -LiteralPath $dst) -and (Test-Path -LiteralPath $src)) {
+        $cur = Get-ComparableText ([System.IO.File]::ReadAllText($dst))
+        if ($cur -ne (Get-ComparableText ([System.IO.File]::ReadAllText($src))) -and $cur -ne (Get-ComparableText $r.OfficialConfig)) { $replace = $false }
+    }
+    try {
+        $res = Install-SoftwareCenter -ReplaceConfig $replace -SourceDir $r.Dir -Version $r.Version -KeepNewConfig (-not $replace)
+    } catch {
+        Write-Log ((T 'Aktualisierung des Software-Centers fehlgeschlagen: {0}') -f $_.Exception.Message)
+        [void](Show-Message ((T 'Die neue Version konnte nicht vollständig kopiert werden:') + "`n`n" + $_.Exception.Message) -Icon Error -Owner $script:Window)
+        Update-InstallUI
+        Update-SelfUpdateUI
+        return
+    }
+    Write-Log ((T 'Software-Center auf Version {0} aktualisiert ({1}).') -f $r.Version, $res.Dir)
+    $text = (T 'Das Software-Center wurde auf Version {0} aktualisiert.') -f $r.Version
+    if ($res.NewConfig) {
+        Write-Log (T 'Angepasste programme.json behalten, neue Auswahl als programme.json.neu gespeichert.')
+        $text += "`n`n" + (T 'Die Programmauswahl (programme.json) auf diesem Computer ist angepasst und bleibt deshalb, wie sie ist. Die Auswahl der neuen Version liegt daneben als programme.json.neu.')
+    }
+    Update-InstallUI
+    Update-SelfUpdateUI
+    if ($info.RunningInstalled) {
+        [void](Show-Message ($text + "`n`n" + (T 'Das Software-Center startet jetzt neu.')) -Owner $script:Window)
+        Restart-SoftwareCenter $res.Script
+        return
+    }
+    $q = $text + "`n`n" + (T 'Die installierte Version jetzt starten und dieses Fenster schließen?')
+    if ((Show-Message $q -Buttons YesNo -Icon Question -Owner $script:Window) -eq 'Yes') { Start-InstalledApp }
 }
 
 function Update-InstallUI {
@@ -6871,6 +7222,12 @@ $ui.BtnAutoRunNow.Add_Click({ Start-AutoUpdateNow })
 $ui.BtnInstallApp.Add_Click({ Invoke-InstallApp })
 $ui.BtnStartInstalled.Add_Click({ Start-InstalledApp })
 $ui.BtnUninstallApp.Add_Click({ Invoke-UninstallApp })
+$ui.BtnAppUpdate.Add_Click({ Show-SelfUpdateQuestion })
+$ui.BtnAppUpdateNow.Add_Click({ Show-SelfUpdateQuestion })
+$ui.BtnAppUpdateCheck.Add_Click({ Start-SelfUpdateCheck $true })
+$ui.BtnAppReleaseNotes.Add_Click({ Open-Url (Get-SelfReleaseUrl) })
+if ($dataDir) { $script:SelfStatePath = Join-Path $dataDir 'selbstupdate.json' }
+$script:SelfState = Read-SelfUpdateState
 $script:LangLoading = $true
 $ui.LangSelect.SelectedIndex = $(if ($script:Lang -eq 'en') { 1 } else { 0 })
 $script:LangLoading = $false
@@ -6923,6 +7280,7 @@ $script:Window.Add_ContentRendered({
     Watch-AutoUpdate
     Start-Init
     Update-AutoTaskInfo
+    Start-SelfUpdateCheck
 })
 
 $script:Window.Add_Closing({
@@ -6989,6 +7347,8 @@ $script:Timer.Add_Tick({
         Update-SelectionBar
         Update-Counts
         Update-EmptyState
+        # Frage nach einer neuen Version erst stellen, wenn nichts mehr läuft (Dialoge nie übereinander)
+        if ($script:SelfPromptPending -and -not (Test-AppBusy)) { $script:SelfPromptPending = $false; Request-SelfUpdatePrompt }
     } catch {
         try { Write-Log ((T 'Interner Fehler: {0}') -f $_.Exception.Message) } catch { }
     } finally {
