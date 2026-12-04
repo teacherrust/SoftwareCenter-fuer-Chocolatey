@@ -1,0 +1,4 @@
+# Alle Dateien byte-genau speichern (keine Zeilenende-Umwandlung).
+# SoftwareCenter.ps1 muss UTF-8 mit BOM und CRLF bleiben, sonst liest
+# Windows PowerShell 5.1 die Umlaute falsch; .cmd-Dateien brauchen CRLF.
+* -text

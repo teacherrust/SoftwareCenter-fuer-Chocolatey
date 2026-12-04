@@ -1,0 +1,52 @@
+{
+  "titel": "Software-Center",
+  "untertitel": "Die empfohlene Software-Auswahl. Einzeln installieren oder mehrere anhaken und gemeinsam installieren. „Grundausstattung auswählen“ hakt die Standardprogramme an.",
+  "geschuetzt": [ "chocolatey", "choco-cleaner" ],
+  "systemkomponenten": [],
+  "programme": [
+    { "id": "FirefoxESR", "name": "Firefox", "kategorie": "Internet & Kommunikation", "beschreibung": "Webbrowser von Mozilla.", "grundausstattung": true, "parameter": "/NoAutoUpdate",
+      "varianten": [
+        { "id": "FirefoxESR", "bezeichnung": "ESR", "name": "Firefox ESR",
+          "beschreibung": "Langzeitversion: nur Sicherheitsupdates, neue Funktionen etwa einmal im Jahr – ideal für Schulrechner.",
+          "hinweis": "Firefox ESR ist älter als die aktuelle Firefox-Version und öffnet ein Profil, das schon mit dem aktuellen Firefox benutzt wurde, nicht mehr („Ältere Firefox-Version … Neues Profil erstellen“). Lesezeichen und Passwörter sind dann nicht zu sehen. Nur umsteigen, wenn sie über ein Firefox-Konto synchronisiert oder gesichert sind." },
+        { "id": "Firefox", "bezeichnung": "Aktuell", "name": "Firefox",
+          "beschreibung": "Aktuelle Version mit den neuesten Funktionen – etwa alle vier Wochen ein großes Update." }
+      ] },
+    { "id": "chromium", "name": "Chromium", "kategorie": "Internet & Kommunikation", "beschreibung": "Quelloffener Webbrowser, die Basis von Google Chrome.", "grundausstattung": false },
+    { "id": "thunderbird", "name": "Thunderbird", "kategorie": "Internet & Kommunikation", "beschreibung": "E-Mail-Programm mit Kalender und Adressbuch.", "grundausstattung": false },
+    { "id": "nextcloud-client", "name": "Nextcloud", "kategorie": "Internet & Kommunikation", "beschreibung": "Synchronisiert Dateien zwischen Computer und Nextcloud.", "grundausstattung": false },
+
+    { "id": "libreoffice-fresh", "name": "LibreOffice", "kategorie": "Büro & Werkzeuge", "beschreibung": "Office-Paket: Textverarbeitung, Tabellenkalkulation und Präsentationen.", "grundausstattung": true },
+    { "id": "adobereader", "name": "Adobe Acrobat Reader", "kategorie": "Büro & Werkzeuge", "beschreibung": "PDF-Dateien anzeigen, ausfüllen, drucken und kommentieren.", "grundausstattung": true },
+    { "id": "7zip.install", "name": "7-Zip", "kategorie": "Büro & Werkzeuge", "beschreibung": "Packprogramm für ZIP, 7z, RAR und viele weitere Archivformate.", "grundausstattung": true },
+    { "id": "notepadplusplus.install", "name": "Notepad++", "kategorie": "Büro & Werkzeuge", "beschreibung": "Komfortabler Texteditor mit Syntaxhervorhebung.", "grundausstattung": true },
+    { "id": "putty", "name": "PuTTY", "kategorie": "Büro & Werkzeuge", "beschreibung": "SSH- und Telnet-Client für den Fernzugriff auf andere Rechner.", "grundausstattung": false },
+
+    { "id": "vlc", "name": "VLC Media Player", "kategorie": "Grafik, Audio & Video", "beschreibung": "Spielt nahezu alle Video- und Audioformate ab.", "grundausstattung": true },
+    { "id": "gimp", "name": "GIMP", "kategorie": "Grafik, Audio & Video", "beschreibung": "Umfangreiche Bildbearbeitung für Fotos und Grafiken.", "grundausstattung": false },
+    { "id": "irfanview", "name": "IrfanView", "kategorie": "Grafik, Audio & Video", "beschreibung": "Schneller Bildbetrachter mit einfachen Bearbeitungsfunktionen.", "grundausstattung": false },
+    { "id": "audacity", "name": "Audacity", "kategorie": "Grafik, Audio & Video", "beschreibung": "Audio aufnehmen, schneiden und bearbeiten.", "grundausstattung": false },
+    { "id": "openshot", "name": "OpenShot", "kategorie": "Grafik, Audio & Video", "beschreibung": "Einfacher Videoschnitt mit Titeln und Übergängen.", "grundausstattung": false },
+    { "id": "musescore", "name": "MuseScore", "kategorie": "Grafik, Audio & Video", "beschreibung": "Notensatz: Noten schreiben, abspielen und drucken.", "grundausstattung": false },
+
+    { "id": "geogebra-classic.install", "name": "GeoGebra Classic", "kategorie": "Unterricht & Naturwissenschaft", "beschreibung": "Dynamische Mathematik: Geometrie, Algebra, Funktionen und Statistik.", "grundausstattung": true },
+    { "id": "openboard", "name": "OpenBoard", "kategorie": "Unterricht & Naturwissenschaft", "beschreibung": "Interaktive Tafelsoftware für Unterricht und Präsentation.", "grundausstattung": false },
+    { "id": "stellarium", "name": "Stellarium", "kategorie": "Unterricht & Naturwissenschaft", "beschreibung": "Virtuelles Planetarium: der Sternenhimmel in Echtzeit.", "grundausstattung": false },
+    { "id": "filius", "name": "Filius", "kategorie": "Unterricht & Naturwissenschaft", "beschreibung": "Lernsoftware zu Rechnernetzen: Netzwerke aufbauen und simulieren.", "grundausstattung": false },
+    { "id": "qgis", "name": "QGIS", "kategorie": "Unterricht & Naturwissenschaft", "beschreibung": "Geoinformationssystem zum Erstellen und Auswerten von Karten.", "grundausstattung": false },
+    { "id": "cura-new", "name": "UltiMaker Cura", "kategorie": "Unterricht & Naturwissenschaft", "beschreibung": "Slicer: bereitet 3D-Modelle für den 3D-Drucker vor.", "grundausstattung": false },
+
+    { "id": "thonny", "name": "Thonny", "kategorie": "Programmierung", "beschreibung": "Einsteigerfreundliche Entwicklungsumgebung für Python.", "grundausstattung": false },
+    { "id": "python3", "name": "Python 3", "kategorie": "Programmierung", "beschreibung": "Die Programmiersprache Python.", "grundausstattung": false },
+    { "id": "pycharm", "name": "PyCharm", "kategorie": "Programmierung", "beschreibung": "Professionelle Python-Entwicklungsumgebung von JetBrains.", "grundausstattung": false },
+    { "id": "vscode", "name": "Visual Studio Code", "kategorie": "Programmierung", "beschreibung": "Vielseitiger Code-Editor von Microsoft.", "grundausstattung": false },
+    { "id": "bluej", "name": "BlueJ", "kategorie": "Programmierung", "beschreibung": "Java-Entwicklungsumgebung speziell für den Unterricht.", "grundausstattung": false },
+    { "id": "processing", "name": "Processing", "kategorie": "Programmierung", "beschreibung": "Programmieren lernen mit Grafik und Animation.", "grundausstattung": false },
+    { "id": "scratch", "name": "Scratch 3", "kategorie": "Programmierung", "beschreibung": "Visuelle Programmierung mit Blöcken für Einsteiger.", "grundausstattung": false },
+    { "id": "scenebuilder", "name": "Scene Builder", "kategorie": "Programmierung", "beschreibung": "Grafischer Oberflächen-Designer für JavaFX.", "grundausstattung": false },
+
+    { "id": "Temurin11", "name": "Java 11 (Eclipse Temurin)", "kategorie": "Java", "beschreibung": "Aktuelle Java-11-Entwicklungsumgebung (JDK), z. B. für BlueJ.", "grundausstattung": false },
+    { "id": "openjdk11", "name": "OpenJDK 11", "kategorie": "Java", "beschreibung": "Java 11 (OpenJDK). Hinweis: Paket wird nicht mehr aktualisiert.", "grundausstattung": false },
+    { "id": "jdk8", "name": "Java 8 JDK (Oracle)", "kategorie": "Java", "beschreibung": "Java 8 – nur für ältere Programme nötig. Paket wird nicht mehr aktualisiert.", "grundausstattung": false }
+  ]
+}

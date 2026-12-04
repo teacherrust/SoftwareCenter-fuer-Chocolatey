@@ -1,0 +1,7 @@
+# Persönliche Notizen und Vorgänger-Skripte – nicht Teil des Software-Centers
+chocolatey_Liste_install_Clients.txt
+Install_Choco_Software12.ps1
+
+# Protokolle, Testausgaben, Bildschirmfotos
+*.log
+*.png
