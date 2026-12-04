@@ -230,6 +230,7 @@ MIT-Lizenz, © 2026 Volker Rust (mit Hilfe von KI erstellt). Das Software-Center
 - **Englische Oberfläche**: Unter Einstellungen → „Sprache · Language“ lässt sich auf Englisch umstellen (Standard: Deutsch). Das gilt für Oberfläche, Meldungen, Protokoll und automatische Updates. Englische Texte in `programme.json` stehen in Feldern mit der Endung `_en`. Neuer Startparameter `-Language de|en`.
 - **Auf diesem Computer installieren**: kopiert das Software-Center nach `C:\Program Files\SoftwareCenter` und legt es für alle Benutzer im Startmenü und auf dem Desktop an. Es erscheint unter Windows-Einstellungen → Apps und lässt sich dort oder in den Einstellungen wieder deinstallieren.
 - **Details des Paketes ansehen**: Info-Knopf auf jeder Kachel und im „⋯“-Menü. Zeigt alle Angaben aus dem Chocolatey-Katalog mit Links, Versionshinweisen und den passenden Aktionsknöpfen.
+- **VeraCrypt** neu in der Vorauswahl (Büro & Werkzeuge).
 - Neue Projektseite auf GitHub: https://github.com/teacherrust/SoftwareCenter-fuer-Chocolatey
 
 ### 1.7
