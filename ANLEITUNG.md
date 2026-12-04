@@ -1,6 +1,6 @@
 # Software-Center für Chocolatey
 
-**Version 1.7** · © 2026 Volker Rust (mit Hilfe von KI erstellt) · MIT-Lizenz (siehe `LICENSE`)
+**Version 1.8** · © 2026 Volker Rust (mit Hilfe von KI erstellt) · MIT-Lizenz (siehe `LICENSE`)
 
 Grafische Oberfläche im App-Store-Stil. Kollegen können damit Programme installieren, aktualisieren und entfernen, ohne die Kommandozeile zu benutzen.
 
@@ -13,6 +13,7 @@ Grafische Oberfläche im App-Store-Stil. Kollegen können damit Programme instal
 | `SoftwareCenter.ps1` | Das eigentliche Programm |
 | `programme.json` | **Deine Vorauswahl**: hier pflegst du die empfohlenen Programme |
 | `LICENSE` | Lizenztext (MIT) |
+| `ANLEITUNG.md`, `README.md` | Diese Anleitung und die Kurzbeschreibung (Deutsch und Englisch) |
 
 Die beiden `.cmd`-Dateien, `SoftwareCenter.ps1` und `programme.json` müssen im selben Ordner liegen.
 
@@ -24,11 +25,18 @@ Die beiden `.cmd`-Dateien, `SoftwareCenter.ps1` und `programme.json` müssen im 
 - **Updates**: verfügbare Updates, filterbar, einzeln oder mit „Alle aktualisieren“. „Alle aktualisieren“ nimmt genau die Programme, die gerade in der Liste stehen.
 - **Systemkomponenten anzeigen** (Schalter bei „Installiert“ und „Updates“, standardmäßig **aus**): Ausgeblendet werden Windows-Updates (`KB…`), Laufzeitbibliotheken (.NET, Visual C++, WebView2), Chocolatey selbst, choco-cleaner und Hilfspakete von Metapaketen (z. B. `python315` zu „Python 3“). Neben dem Schalter steht, wie viele Einträge ausgeblendet sind.
 - **Umstieg**: Programme, die früher von Hand installiert wurden, auf das Software-Center umstellen, siehe unten.
+- **Details des Paketes** (grauer Info-Knopf ⓘ auf jeder Kachel und in jeder Listenzeile, außerdem im „⋯“-Menü): öffnet ein Fenster mit allen Angaben aus dem Chocolatey-Katalog:
+  - Beschreibung, neueste und installierte Version, Veröffentlichungsdatum, Downloads
+  - Autoren und Paketbetreuer, Freigabe, Virenscan und automatische Tests
+  - Abhängigkeiten, Schlagwörter, Paketgröße und Versionshinweise
+  - Links zu Projektseite, Paketseite auf chocolatey.org, Lizenz, Dokumentation, „Fehler melden“ und Quellcode. Sie öffnen sich im Standardbrowser ohne Administratorrechte.
+
+  Installieren, Aktualisieren, Reparieren, Übernehmen und Entfernen gehen auch direkt in diesem Fenster. Steht ein Paket nicht im Katalog (z. B. aus einer eigenen Paketquelle) oder ist der Rechner offline, zeigt das Fenster die Angaben aus dem installierten Paket.
 - **„⋯“ bei jedem installierten Programm**:
   - **Von Updates ausnehmen** (Schalter zum Anhaken): Das Programm wird nicht mehr aktualisiert, auch nicht automatisch. Sinnvoll z. B. für Java 8 oder eine Version, die im Unterricht gebraucht wird. Erkennbar am Schloss-Symbol und an „keine Updates“. Nochmal anklicken nimmt es wieder auf.
   - **Umsteigen auf …** bei Programmen mit Varianten (z. B. Firefox ESR ↔ Firefox aktuell).
   - **Reparieren (neu installieren)**: lädt das Programm neu herunter und schreibt alle Dateien neu, siehe unten.
-  - **Entfernen**, **Protokoll anzeigen** und **Paket-ID kopieren**.
+  - **Details des Paketes ansehen**, **Entfernen**, **Protokoll anzeigen** und **Paket-ID kopieren**.
 - **Freigabe-Prüfung**: Das Software-Center fragt für jedes Programm im Chocolatey-Katalog nach, ob das Paket von den Moderatoren **freigegeben** (approved) ist und was der Virenscan (VirusTotal) meldet. Daraus ergeben sich diese Stufen:
 
   | Katalog meldet | Anzeige | Automatische Updates |
@@ -40,7 +48,7 @@ Die beiden `.cmd`-Dateien, `SoftwareCenter.ps1` und `programme.json` müssen im 
   | noch nicht geprüft, abgelehnt, nicht im Katalog | rot: „Noch nicht geprüft“, „Abgelehnt“ usw. | nein |
   | keine Antwort (offline) | keine Warnung | ja |
 
-  Bei Rot gehen Installieren und Aktualisieren nur nach ausdrücklicher Bestätigung. Fährt man mit der Maus über das ⓘ, erscheint die Erklärung. Der Status wird 3 Tage zwischengespeichert.
+  Bei Rot gehen Installieren und Aktualisieren nur nach ausdrücklicher Bestätigung. Fährt man mit der Maus über das farbige ⓘ bei der Warnung, erscheint die Erklärung. Der Status wird 3 Tage zwischengespeichert.
 - **Firefox ESR oder aktuell**: Auf der Firefox-Kachel wählt der Schalter „ESR | Aktuell“ die Variante. Ist schon eine installiert, wird nach Rückfrage umgestiegen: die alte entfernen, die neue installieren. Das gilt auch, wenn eine Variante über „Ausgewählte installieren“, die Suche oder „Wiederholen“ installiert werden soll, denn beide Varianten liegen im selben Ordner. Von ESR zu „Aktuell“ bleiben Lesezeichen und Einstellungen erhalten. **Von „Aktuell“ zu ESR nicht ohne Not**: ESR ist älter und öffnet ein Profil, das schon der aktuelle Firefox benutzt hat, nicht mehr. Beim Start erscheint dann „Ältere Firefox-Version … Neues Profil erstellen“. Vorher mit einem Firefox-Konto synchronisieren oder sichern.
   - **Wenn diese Meldung schon da ist**: „Neues Profil erstellen“ **nicht** anklicken, sondern „Beenden“. Das alte Profil ist unbeschädigt. Den aktuellen Firefox in einer Admin-Konsole wieder darüber installieren: `choco install firefox --force -y`. Danach startet Firefox mit allen Lesezeichen.
 - **Chocolatey und choco-cleaner** werden bei jeder Update-Prüfung mitgeprüft und ohne Rückfrage zuerst aktualisiert, auch wenn sie als Systemkomponenten ausgeblendet sind.
@@ -70,7 +78,7 @@ LibreOffice war während des Updates geöffnet. Der Windows-Installer darf es ni
 - **Aufräumen**: Nach jedem Durchlauf mit mindestens einem erfolgreichen Vorgang läuft automatisch **choco-cleaner**. Fehlt choco-cleaner, wird es vorher installiert.
 - Fehlt Chocolatey ganz, bietet das Programm beim Start die Installation an.
 - **Protokoll** (unten links): zeigt die Ausgaben von choco live an. Die Logdatei liegt unter `C:\ProgramData\SoftwareCenter\SoftwareCenter.log`.
-- **Einstellungen** (unten links): automatische Updates und Anzeige, siehe unten.
+- **Einstellungen** (unten links): automatische Updates, Installation auf diesem Computer, Sprache und Anzeige, siehe unten.
 - **Info** (unten links): Version, Copyright und Lizenz, Chocolatey-Version und Speicherorte.
 - **Tastatur**: `F5` prüft installierte Programme und Updates neu, `Strg+F` springt in Suche bzw. Filter.
 
@@ -125,6 +133,29 @@ Unter **Einstellungen → Automatische Updates** lässt sich einstellen, dass al
 - Das Skript liegt unter `C:\Program Files\SoftwareCenter\AutoUpdate.ps1`. Dort können es nur Administratoren ändern. Das Software-Center hält es automatisch auf dem neuesten Stand.
 - Ergebnisse stehen in der Logdatei (`[Auto-Update]`) und in `C:\ProgramData\SoftwareCenter\autoupdate-status.json`.
 
+### Auf diesem Computer installieren
+
+Unter **Einstellungen → Software-Center auf diesem Computer** kopiert der Knopf **„Auf diesem Computer installieren“** das Software-Center nach `C:\Program Files\SoftwareCenter`. Danach gilt:
+
+- „Software-Center“ steht für alle Benutzer im Startmenü und auf dem Desktop. Die Verknüpfungen starten es mit Administratorrechten.
+- Es erscheint unter **Windows-Einstellungen → Apps → Installierte Apps** und lässt sich dort deinstallieren.
+- Kopiert werden `SoftwareCenter.ps1`, `programme.json`, `LICENSE`, `ANLEITUNG.md` und `README.md`. Liegt dort schon eine andere `programme.json`, fragt das Software-Center, ob sie ersetzt werden soll (die alte wird als `programme.json.bak` gesichert) oder bleibt.
+- Verknüpfungen aus `Verknuepfung anlegen.cmd`, die auf eine andere Kopie zeigen, werden entfernt. So steht „Software-Center“ nicht doppelt im Startmenü.
+- Einstellungen und automatische Updates bleiben, wie sie sind. Zum Schluss bietet das Software-Center an, gleich die installierte Version zu starten.
+- **Neue Version einspielen**: die neue Kopie (z. B. aus dem heruntergeladenen ZIP) starten und **„Installierte Version aktualisieren“** klicken.
+- **Deinstallieren** (in den Einstellungen oder unter Apps) entfernt die Programmdateien, die Verknüpfungen und den Eintrag unter Apps. Programme, die mit Chocolatey installiert wurden, bleiben. Sind automatische Updates eingerichtet, fragt das Software-Center, ob sie mit entfernt werden sollen. Bei „Nein“ laufen sie weiter, auch ohne Software-Center.
+
+Wer den Ordner zentral auf einem Netzlaufwerk ablegt (siehe „Verteilen“), braucht die Installation nicht.
+
+### Sprache · Language
+
+Unter **Einstellungen → Anzeige → Sprache · Language** lässt sich die Oberfläche auf **Englisch** umstellen. Standard ist Deutsch. Das Software-Center startet dafür neu. Die Wahl gilt für das jeweilige Benutzerkonto.
+
+- Umgestellt werden die ganze Oberfläche, alle Meldungen, das Protokoll und das Protokoll der automatischen Updates. Die automatischen Updates schreiben in der Sprache, in der das Software-Center zuletzt geöffnet war.
+- Die Knöpfe der Windows-Meldungsfenster („Ja“, „Nein“) kommen von Windows und folgen der Windows-Sprache.
+- Für einen Start in einer bestimmten Sprache: `SoftwareCenter.ps1 -Language en` bzw. `-Language de`.
+- Texte aus `programme.json` bekommen ihr englisches Gegenstück mit der Endung `_en`, siehe unten.
+
 ### Wenn ein Vorgang lange dauert
 
 In der Statuszeile und bei jedem Programm steht die Laufzeit. Kommt 5 Minuten lang keine Rückmeldung von choco, erscheint ein gelber Hinweis. Große Programme (z. B. LibreOffice) brauchen manchmal so lange. Manchmal wartet das Installationsprogramm aber auch, etwa weil das Programm noch geöffnet ist. Dann das Programm schließen oder über „Abbrechen“ (Statuszeile oder Aktivität) beenden und später „Wiederholen“.
@@ -157,19 +188,34 @@ Ein Eintrag sieht so aus:
   Angaben in einer Variante (`name`, `beschreibung`, `parameter` …) haben Vorrang vor denen des Eintrags. Angezeigt wird die installierte Variante, sonst die zuletzt gewählte bzw. die erste.
 - `geschuetzt` (oben in der Datei): Pakete ohne „Entfernen“-Knopf
 - `systemkomponenten` (oben in der Datei, optional): weitere Pakete, die als Systemkomponente gelten und ausgeblendet werden, z. B. `[ "wget", "nodejs.*" ]`. Der Platzhalter `*` ist erlaubt. Empfohlene Programme werden nie ausgeblendet.
+- **Englische Texte** *(optional)*: Für die englische Oberfläche gibt es zu jeder Angabe ein Gegenstück mit der Endung `_en`:
+  - bei Programmen `name_en`, `beschreibung_en` und `kategorie_en`
+  - bei Varianten `bezeichnung_en`, `beschreibung_en` und `hinweis_en`
+  - oben in der Datei `titel_en` und `untertitel_en`
+
+  Fehlt `beschreibung_en`, zeigt die englische Oberfläche die Beschreibung aus dem Chocolatey-Katalog. Die üblichen Kategorien („Internet & Kommunikation“ usw.) übersetzt das Software-Center selbst. Sonst gilt der deutsche Text.
+
+  ```json
+  { "id": "vlc", "name": "VLC Media Player", "kategorie": "Grafik, Audio & Video",
+    "beschreibung": "Spielt nahezu alle Video- und Audioformate ab.",
+    "beschreibung_en": "Plays almost every video and audio format." }
+  ```
 
 Die Datei als UTF-8 speichern (z. B. mit Notepad++). Bei einem Tippfehler im JSON zeigt das Software-Center beim Start einen Hinweis.
 
 ## Verteilen
 
-Den Ordner auf den Rechner kopieren (oder auf ein Netzlaufwerk legen, dann per UNC-Pfad wie `\\server\freigabe\...`). Danach einmal `Verknuepfung anlegen.cmd` ausführen. Liegt der Ordner zentral, wirken Änderungen an `programme.json` sofort bei allen Kollegen.
+Es gibt zwei Wege:
+
+- **Auf jedem Rechner installieren**: Den Ordner auf den Rechner kopieren, das Software-Center starten und unter Einstellungen **„Auf diesem Computer installieren“** klicken (siehe oben). Der heruntergeladene Ordner kann danach gelöscht werden.
+- **Zentral auf einem Netzlaufwerk**: Den Ordner auf ein Netzlaufwerk legen (UNC-Pfad wie `\\server\freigabe\...`) und auf jedem Rechner einmal `Verknuepfung anlegen.cmd` ausführen. Änderungen an `programme.json` wirken dann sofort bei allen Kollegen.
 
 ## Hinweise
 
 - Voraussetzung: Windows 10/11 mit Windows PowerShell 5.1 (ist vorinstalliert). Es muss nichts zusätzlich installiert werden.
 - `SoftwareCenter.ps1` muss als **UTF-8 mit BOM** gespeichert bleiben, sonst zeigt Windows PowerShell die Umlaute falsch an.
 - Namen, Beschreibungen, neueste Version und Freigabestatus kommen aus dem Chocolatey-Katalog und werden 3 Tage unter `C:\ProgramData\SoftwareCenter\paketinfo.json` zwischengespeichert.
-- Die persönlichen Einstellungen (Ansicht, Systemkomponenten anzeigen, gewählte Varianten, Umstieg schon angeboten, Konsole „Vor dem Start hier anhalten“) liegen unter `%LOCALAPPDATA%\SoftwareCenter\einstellungen.json`.
+- Die persönlichen Einstellungen (Sprache, Ansicht, Systemkomponenten anzeigen, gewählte Varianten, Umstieg schon angeboten, Konsole „Vor dem Start hier anhalten“) liegen unter `%LOCALAPPDATA%\SoftwareCenter\einstellungen.json`.
 - Geöffnete Programme werden über ihren Programmordner und den Produktnamen der `.exe` erkannt. Bei sehr exotischen Installationen kann die Erkennung ein Programm übersehen. Dann greift wie bisher der Stillstands-Hinweis mit „Abbrechen“.
 - Zur Fehlersuche lässt sich das Programm mit sichtbarer Konsole starten:
   `powershell -ExecutionPolicy Bypass -File SoftwareCenter.ps1 -ShowConsole`
@@ -179,6 +225,12 @@ Den Ordner auf den Rechner kopieren (oder auf ein Netzlaufwerk legen, dann per U
 MIT-Lizenz, © 2026 Volker Rust (mit Hilfe von KI erstellt). Das Software-Center darf frei benutzt, kopiert, verändert und weitergegeben werden, auch an andere Schulen. Der Copyright-Hinweis und der Lizenztext (Datei `LICENSE`) müssen dabei erhalten bleiben. Es gibt keine Gewährleistung.
 
 ## Änderungen
+
+### 1.8
+- **Englische Oberfläche**: Unter Einstellungen → „Sprache · Language“ lässt sich auf Englisch umstellen (Standard: Deutsch). Das gilt für Oberfläche, Meldungen, Protokoll und automatische Updates. Englische Texte in `programme.json` stehen in Feldern mit der Endung `_en`. Neuer Startparameter `-Language de|en`.
+- **Auf diesem Computer installieren**: kopiert das Software-Center nach `C:\Program Files\SoftwareCenter` und legt es für alle Benutzer im Startmenü und auf dem Desktop an. Es erscheint unter Windows-Einstellungen → Apps und lässt sich dort oder in den Einstellungen wieder deinstallieren.
+- **Details des Paketes ansehen**: Info-Knopf auf jeder Kachel und im „⋯“-Menü. Zeigt alle Angaben aus dem Chocolatey-Katalog mit Links, Versionshinweisen und den passenden Aktionsknöpfen.
+- Neue Projektseite auf GitHub: https://github.com/teacherrust/SoftwareCenter-fuer-Chocolatey
 
 ### 1.7
 - **Neuer Reiter „Konsole“ (für Profis)**: zeigt die choco-Befehle, die als Nächstes laufen – für angehakte Programme und wartende Vorgänge. Sie lassen sich vor dem Start ändern oder per Häkchen abwählen. Mit „Vor dem Start hier anhalten“ startet nichts, bevor „Ausführen“ geklickt wird. Darunter eine PowerShell-Konsole (Administrator) für eigene Befehle, mit Verlauf, Abbrechen und Protokollierung.

@@ -35,21 +35,33 @@
     Version 1.7: Reiter „Konsole“ für Profis – Befehle vor dem Start ansehen, ändern, abwählen, auf Wunsch erst
     nach „Ausführen“ starten; eigene PowerShell-Befehle mit Administratorrechten.
 
+    Version 1.8: Oberfläche auf Deutsch oder Englisch (Einstellungen → Sprache); „Auf diesem Computer installieren“
+    (Programme-Ordner, Startmenü, Eintrag unter „Apps“, Deinstallation); Knopf „Details des Paketes ansehen“.
+
 .NOTES
-    Version: 1.7
+    Version: 1.8
     Copyright (c) 2026 Volker Rust (mit Hilfe von KI erstellt)
     Lizenz:  MIT – siehe Datei LICENSE
+    Projekt: https://github.com/teacherrust/SoftwareCenter-fuer-Chocolatey
 
 .PARAMETER CreateShortcut
     Legt eine Verknüpfung auf dem Desktop und im Startmenü an und beendet sich.
 
 .PARAMETER ShowConsole
     Blendet das Konsolenfenster nicht aus (zur Fehlersuche).
+
+.PARAMETER Uninstall
+    Entfernt das auf diesem Computer installierte Software-Center (Aufruf aus Windows-Einstellungen → Apps).
+
+.PARAMETER Language
+    Sprache der Oberfläche: de (Standard) oder en. Ohne Angabe gilt die Einstellung im Programm.
 #>
 [CmdletBinding()]
 param(
     [switch]$CreateShortcut,
-    [switch]$ShowConsole
+    [switch]$ShowConsole,
+    [switch]$Uninstall,
+    [ValidateSet('', 'de', 'en')][string]$Language = ''
 )
 
 $ErrorActionPreference = 'Continue'
@@ -57,10 +69,622 @@ $AppDir     = Split-Path -Parent $MyInvocation.MyCommand.Path
 $ScriptPath = $MyInvocation.MyCommand.Path
 $PsExe      = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
 $AppName    = 'Software-Center'
-$AppVersion = '1.7'
-$AppAuthor  = 'Volker Rust (mit Hilfe von KI erstellt)'
-$AppCopyright = '© 2026 ' + $AppAuthor
-$AppLicense = 'MIT-Lizenz'
+$AppVersion = '1.8'
+$AppUrl     = 'https://github.com/teacherrust/SoftwareCenter-fuer-Chocolatey'
+
+#region ---------- Sprache: Deutsch (Standard) oder Englisch ----------
+# Alle Texte der Oberfläche stehen auf Deutsch im Programm und laufen über T '...'. Ist Englisch eingestellt,
+# liefert T die Übersetzung aus $EnglishText (unten) – fehlt eine, bleibt der deutsche Text stehen.
+$script:SettingsPath = Join-Path $env:LOCALAPPDATA 'SoftwareCenter\einstellungen.json'
+$script:Lang = 'de'
+if ($Language) { $script:Lang = $Language }
+else {
+    try {
+        if (Test-Path -LiteralPath $script:SettingsPath) {
+            $l = [string](Get-Content -LiteralPath $script:SettingsPath -Raw -Encoding UTF8 | ConvertFrom-Json).sprache
+            if ($l -in 'de', 'en') { $script:Lang = $l }
+        }
+    } catch { }
+}
+$script:Culture = [System.Globalization.CultureInfo]::GetCultureInfo($(if ($script:Lang -eq 'en') { 'en-US' } else { 'de-DE' }))
+
+# T: wird auch in den Hintergrund-Arbeitern und im Skript für automatische Updates verwendet ($LocMap = Übersetzungen)
+$LocCode = @'
+function T([string]$Text) {
+    # Übersetzt einen Text der Oberfläche; ohne Übersetzung bleibt er, wie er ist. Mehrzeilige Texte zeilenweise.
+    if (-not $LocMap -or -not $Text) { return $Text }
+    $r = $null
+    if ($LocMap.TryGetValue($Text, [ref]$r)) { return $r }
+    if ($Text.IndexOf("`n") -lt 0) { return $Text }
+    return (@(foreach ($line in $Text.Split("`n")) { $x = $null; if ($line -and $LocMap.TryGetValue($line, [ref]$x)) { $x } else { $line } }) -join "`n")
+}
+'@
+. ([scriptblock]::Create($LocCode))
+
+function Get-EnglishText {
+    # Übersetzungen: eine Zeile je Text, „deutsch ⇒ englisch“. Zeilen mit # sind Kommentare.
+    # Steht nach ⇒ nichts, wird der Text auf Englisch weggelassen.
+    return @'
+# Allgemein
+mit Hilfe von KI erstellt ⇒ created with the help of AI
+MIT-Lizenz ⇒ MIT License
+Software-Center für Chocolatey ⇒ Software-Center for Chocolatey
+Programme installieren, aktualisieren und entfernen ⇒ Install, update and remove programs
+Bereit ⇒ Ready
+Version {0} ⇒ Version {0}
+Version {0}  ·  mit Chocolatey ⇒ Version {0}  ·  with Chocolatey
+mit Chocolatey ⇒ with Chocolatey
+{0} – Version {1} ⇒ {0} – version {1}
+neu ⇒ new
+Achtung: ⇒ Caution:
+FEHLER: ⇒ ERROR:
+WARNUNG: ⇒ WARNING:
+Fehler: {0} ⇒ Error: {0}
+Hinweis ({0}): {1} ⇒ Note ({0}): {1}
+Interner Fehler ({0}): {1} ⇒ Internal error ({0}): {1}
+Interner Fehler: {0} ⇒ Internal error: {0}
+Unerwarteter Fehler: {0} ⇒ Unexpected error: {0}
+Das Software-Center konnte nicht gestartet werden: ⇒ The Software-Center could not be started:
+Das Software-Center benötigt Administratorrechte. ⇒ The Software-Center needs administrator rights.
+Bitte die Abfrage der Benutzerkontensteuerung mit „Ja“ bestätigen. ⇒ Please confirm the User Account Control prompt with “Yes”.
+Die Datei programme.json wurde nicht gefunden ({0}). ⇒ The file programme.json was not found ({0}).
+Konfiguration: {0} ⇒ Configuration: {0}
+Die Programmauswahl (programme.json) konnte nicht gelesen werden: ⇒ The program selection (programme.json) could not be read:
+Weitere Programme ⇒ More programs
+Die empfohlene Software-Auswahl. Einzeln installieren oder mehrere anhaken und gemeinsam installieren. ⇒ The recommended software selection. Install programs one by one, or tick several and install them together.
+{0} {1} gestartet ({2}). Chocolatey {3} ({4}) ⇒ {0} {1} started ({2}). Chocolatey {3} ({4})
+Software-Center wird beendet – laufender Vorgang wird abgebrochen. ⇒ Software-Center is closing – the running task is being cancelled.
+Es werden gerade noch Programme installiert, aktualisiert oder entfernt. ⇒ Programs are still being installed, updated or removed.
+Bitte warten Sie, bis alles fertig ist. Trotzdem beenden? (Der laufende Vorgang wird dann abgebrochen.) ⇒ Please wait until everything has finished. Quit anyway? (The running task will be cancelled.)
+{0} Vorgang wartet in der Konsole noch auf „Ausführen“ und wird beim Beenden verworfen. Trotzdem beenden? ⇒ {0} task is still waiting for “Run” in the console and will be discarded when you quit. Quit anyway?
+{0} Vorgänge warten in der Konsole noch auf „Ausführen“ und werden beim Beenden verworfen. Trotzdem beenden? ⇒ {0} tasks are still waiting for “Run” in the console and will be discarded when you quit. Quit anyway?
+
+# Kategorien aus programme.json (ohne „kategorie_en“)
+Internet & Kommunikation ⇒ Internet & Communication
+Büro & Werkzeuge ⇒ Office & Tools
+Grafik, Audio & Video ⇒ Graphics, Audio & Video
+Unterricht & Naturwissenschaft ⇒ Teaching & Science
+Programmierung ⇒ Programming
+Aktuell ⇒ Current
+
+# Verknüpfung, Installation auf diesem Computer, Deinstallation
+Die Verknüpfung „{0}“ wurde auf dem Desktop und im Startmenü angelegt. ⇒ The shortcut “{0}” was created on the desktop and in the Start menu.
+Die Verknüpfung konnte nicht angelegt werden: ⇒ The shortcut could not be created:
+Das Software-Center von diesem Computer entfernen? ⇒ Remove the Software-Center from this computer?
+Entfernt werden die Programmdateien in „{0}“, die Verknüpfungen im Startmenü und auf dem Desktop sowie der Eintrag unter „Apps“. Programme, die mit Chocolatey installiert wurden, bleiben erhalten. ⇒ This removes the program files in “{0}”, the shortcuts in the Start menu and on the desktop, and the entry under “Apps”. Programs installed with Chocolatey are kept.
+Die automatischen Updates sind eingeschaltet. Sollen sie ebenfalls entfernt werden? ⇒ Automatic updates are turned on. Remove them as well?
+Ja: Die Aufgabe für automatische Updates wird gelöscht. ⇒ Yes: the scheduled task for automatic updates is deleted.
+Nein: Die Programme werden weiterhin automatisch aktualisiert – auch ohne Software-Center. ⇒ No: programs keep being updated automatically – even without the Software-Center.
+Das Software-Center wurde von diesem Computer entfernt. ⇒ The Software-Center was removed from this computer.
+Das Software-Center konnte nicht vollständig entfernt werden: ⇒ The Software-Center could not be removed completely:
+Software-Center auf diesem Computer ⇒ Software-Center on this computer
+„Auf diesem Computer installieren“ kopiert das Software-Center in den Programme-Ordner, legt „Software-Center“ im Startmenü und auf dem Desktop für alle Benutzer an und trägt es unter Windows-Einstellungen → Apps ein. Dort oder hier lässt es sich wieder deinstallieren. ⇒ “Install on this computer” copies the Software-Center to the Program Files folder, adds “Software-Center” to the Start menu and the desktop for all users and registers it under Windows Settings → Apps. It can be uninstalled there or here.
+Auf diesem Computer installieren ⇒ Install on this computer
+Installierte Version starten ⇒ Start installed version
+Startet das installierte Software-Center und schließt dieses Fenster ⇒ Starts the installed Software-Center and closes this window
+Deinstallieren … ⇒ Uninstall …
+Installiert (Version {0}) – diese Version läuft gerade. ⇒ Installed (version {0}) – this is the version currently running.
+Erneut installieren ⇒ Reinstall
+Legt die Verknüpfungen und den Eintrag unter „Apps“ neu an. ⇒ Recreates the shortcuts and the entry under “Apps”.
+Installiert: Version {0}. Geöffnet ist gerade eine andere Kopie (Version {1}). ⇒ Installed: version {0}. A different copy (version {1}) is currently open.
+Installierte Version aktualisieren ⇒ Update installed version
+Ersetzt die installierte Version durch diese Kopie (Version {0}). ⇒ Replaces the installed version with this copy (version {0}).
+Ordner: {0} ⇒ Folder: {0}
+Nicht installiert – das Software-Center läuft gerade aus diesem Ordner: ⇒ Not installed – the Software-Center is currently running from this folder:
+Kopiert das Software-Center nach „{0}“. ⇒ Copies the Software-Center to “{0}”.
+Das Software-Center auf diesem Computer installieren? ⇒ Install the Software-Center on this computer?
+Es wird nach „{0}“ kopiert, für alle Benutzer im Startmenü und auf dem Desktop angelegt und unter Windows-Einstellungen → Apps eingetragen. Die Einstellungen und die automatischen Updates bleiben, wie sie sind. ⇒ It is copied to “{0}”, added to the Start menu and the desktop for all users and registered under Windows Settings → Apps. Settings and automatic updates stay as they are.
+Achtung: Die installierte Version {0} ist neuer als diese Kopie (Version {1}). ⇒ Caution: the installed version {0} is newer than this copy (version {1}).
+Im Programme-Ordner liegt schon eine andere programme.json (Programmauswahl). ⇒ The Program Files folder already contains a different programme.json (program selection).
+Ja: durch die programme.json aus diesem Ordner ersetzen (die bisherige wird als programme.json.bak gesichert) ⇒ Yes: replace it with the programme.json from this folder (the previous one is saved as programme.json.bak)
+Nein: die vorhandene programme.json behalten ⇒ No: keep the existing programme.json
+Installation des Software-Centers fehlgeschlagen: {0} ⇒ Installing the Software-Center failed: {0}
+Das Software-Center konnte nicht installiert werden: ⇒ The Software-Center could not be installed:
+Software-Center {0} auf diesem Computer installiert ({1}). ⇒ Software-Center {0} installed on this computer ({1}).
+Eigene Verknüpfungen auf die bisherige Kopie wurden entfernt. ⇒ Your own shortcuts to the previous copy were removed.
+Die Verknüpfungen und der Eintrag unter „Apps“ wurden neu angelegt. ⇒ The shortcuts and the entry under “Apps” were recreated.
+Das Software-Center ist jetzt installiert und steht im Startmenü. ⇒ The Software-Center is now installed and appears in the Start menu.
+Die installierte Version jetzt starten und dieses Fenster schließen? ⇒ Start the installed version now and close this window?
+Bitte warten, bis alle Vorgänge abgeschlossen sind. ⇒ Please wait until all tasks have finished.
+Dieses Fenster wird jetzt geschlossen. ⇒ This window will now close.
+Das Software-Center konnte nicht neu gestartet werden: ⇒ The Software-Center could not be restarted:
+
+# Kacheln, Listen, Knöpfe
+Installation ⇒ Installation
+Deinstallation ⇒ Uninstallation
+Reparatur ⇒ Repair
+Übernahme ⇒ Takeover
+Weitere Aktionen: anheften, neu installieren, Protokoll … ⇒ More actions: exclude from updates, reinstall, log …
+Weitere Aktionen ⇒ More actions
+Abbrechen ⇒ Cancel
+Entfernen ⇒ Remove
+Installieren ⇒ Install
+Aktualisieren ⇒ Update
+Übernehmen ⇒ Take over
+Das vorhandene Programm wird übernommen und künftig über das Software-Center aktualisiert ⇒ The existing program is taken over and updated through the Software-Center from now on
+Den fehlgeschlagenen oder abgebrochenen Vorgang erneut starten ⇒ Start the failed or cancelled task again
+Wiederholen ⇒ Retry
+Programm neu herunterladen und alle Dateien neu schreiben (Einstellungen bleiben erhalten) ⇒ Download the program again and rewrite all files (settings are kept)
+Reparieren ⇒ Repair
+Installiert ⇒ Installed
+Übernehmen: künftig über das Software-Center aktualisieren ⇒ Take over: update through the Software-Center from now on
+Details des Paketes ansehen ⇒ See detailed package information
+Auswählen ⇒ Select
+Von Updates ausgenommen ⇒ Excluded from updates
+Auswählen, um mehrere Programme auf einmal zu installieren ⇒ Select to install several programs at once
+Variante ⇒ Variant
+Protokoll ⇒ Log
+keine Updates ⇒ no updates
+ohne Software-Center ⇒ without Software-Center
+Version ⇒ Version
+{0} Mio. Downloads ⇒ {0}M downloads
+{0} Tsd. Downloads ⇒ {0}K downloads
+{0} Downloads ⇒ {0} downloads
+Paket-ID: {0} ⇒ Package ID: {0}
+Gefunden: {0} ⇒ Found: {0}
+Von Updates ausgenommen. ⇒ Excluded from updates.
+Von Updates ausgenommen (verfügbar wäre Version {0}). ⇒ Excluded from updates (version {0} would be available).
+Installation beschädigt: Windows Installer meldet fehlende Dateien. ⇒ Installation damaged: Windows Installer reports missing files.
+Installation beschädigt: Windows Installer meldet fehlende Dateien ({0}). ⇒ Installation damaged: Windows Installer reports missing files ({0}).
+„Reparieren“ lädt das Programm neu herunter und schreibt alle Dateien neu – Einstellungen bleiben erhalten. ⇒ “Repair” downloads the program again and rewrites all files – settings are kept.
+Version {0} vorhanden (ohne Software-Center) – wird ohne Neuinstallation übernommen ⇒ Version {0} present (installed without Software-Center) – will be taken over without reinstalling
+Version {0} nur für einen Benutzer installiert – wird für alle neu installiert ⇒ Version {0} installed for one user only – will be reinstalled for everyone
+Version {0} vorhanden (ohne Software-Center) – wird übernommen ⇒ Version {0} present (installed without Software-Center) – will be taken over
+Version {0} vorhanden (ohne Software-Center) – wird übernommen und aktualisiert ⇒ Version {0} present (installed without Software-Center) – will be taken over and updated
+
+# Freigabe und Virenscan
+Virenscan auffällig ⇒ Virus scan flagged
+Ausnahme ⇒ Exempted
+Abgelehnt ⇒ Rejected
+Noch nicht geprüft ⇒ Not yet reviewed
+Nicht im Katalog ⇒ Not in catalog
+Nicht freigegeben ⇒ Not approved
+unbekannt ⇒ unknown
+Der Virenscan von Chocolatey (VirusTotal) meldet bei diesem Paket einen ernsten Befund (Stufe „{0}“) – nicht nur einzelne Fehlalarme. Nur installieren, wenn Sie der Quelle sicher vertrauen. ⇒ Chocolatey's virus scan (VirusTotal) reports a serious finding for this package (level “{0}”) – not just isolated false positives. Only install it if you are sure you can trust the source.
+Dieses Paket wurde im Chocolatey-Katalog nicht gefunden (z. B. zurückgezogen oder aus einer anderen Quelle). Ob es von den Moderatoren freigegeben ist, lässt sich nicht prüfen. ⇒ This package was not found in the Chocolatey catalog (e.g. withdrawn or from another source). Whether the moderators approved it cannot be checked.
+Dieses Paket ist von der automatischen Prüfung ausgenommen (Status „Exempted“). Die Chocolatey-Moderatoren haben es zugelassen, aber nicht alle Tests konnten laufen. In der Regel unbedenklich. ⇒ This package is exempt from automated verification (status “Exempted”). The Chocolatey moderators allowed it, but not all tests could run. Usually harmless.
+Dieses Paket ist nicht von den Chocolatey-Moderatoren freigegeben (Status „{0}“). ⇒ This package has not been approved by the Chocolatey moderators (status “{0}”).
+Freigegebene Pakete werden von Menschen und automatischen Tests geprüft: Download von der Herstellerseite, Prüfsummen, Virenscan. ⇒ Approved packages are checked by people and automated tests: download from the vendor's site, checksums, virus scan.
+Ohne Freigabe kann das Paket fehlerhaft sein oder im schlimmsten Fall Schadsoftware enthalten. Nur installieren, wenn Sie der Quelle vertrauen. ⇒ Without approval the package may be faulty or, at worst, contain malware. Only install it if you trust the source.
+Virenscan: Einzelne Scanner (VirusTotal) melden einen Treffer. Die Chocolatey-Moderatoren haben das bei der Freigabe geprüft – ein typischer Fehlalarm, z. B. bei Packprogrammen oder Download-Werkzeugen. ⇒ Virus scan: individual scanners (VirusTotal) report a hit. The Chocolatey moderators checked this during approval – a typical false positive, e.g. for archivers or download tools.
+„{0}“ – {1} ⇒ “{0}” – {1}
+Trotzdem fortfahren? ⇒ Continue anyway?
+
+# Hintergrund-Arbeiter und automatische Updates
+FEHLER: {0} konnte nicht gestartet werden: {1} ⇒ ERROR: {0} could not be started: {1}
+FEHLER: Zeitüberschreitung nach {0} Sekunden – der Vorgang wird beendet. ⇒ ERROR: timed out after {0} seconds – the task is being stopped.
+Zeitüberschreitung nach {0} Sekunden – der Vorgang wird beendet. ⇒ Timed out after {0} seconds – the task is being stopped.
+choco-cleaner ist noch nicht installiert und wird jetzt eingerichtet … ⇒ choco-cleaner is not installed yet and is being set up now …
+FEHLER: choco-cleaner wurde nicht gefunden – Aufräumen übersprungen. ⇒ ERROR: choco-cleaner was not found – cleanup skipped.
+choco-cleaner nicht gefunden ⇒ choco-cleaner not found
+==== Automatische Updates gestartet (Software-Center {0}) ==== ⇒ ==== Automatic updates started (Software-Center {0}) ====
+==== Automatische Updates beendet: {0} ==== ⇒ ==== Automatic updates finished: {0} ====
+Chocolatey wurde nicht gefunden. ⇒ Chocolatey was not found.
+Beschädigte Installation erkannt: {0} – fehlende Dateien: {1} ⇒ Damaged installation detected: {0} – missing files: {1}
+Beschädigte Installation erkannt: {0} ({1}) – fehlende Dateien: {2} ⇒ Damaged installation detected: {0} ({1}) – missing files: {2}
+Alle Programme sind aktuell. ⇒ All programs are up to date.
+{0} (geöffnet: {1}) ⇒ {0} (open: {1})
+Übersprungen: {0} ⇒ Skipped: {0}
+{0} (nicht freigegeben: {1}) ⇒ {0} (not approved: {1})
+Nichts erledigt – die betroffenen Programme waren geöffnet oder nicht freigegeben. ⇒ Nothing done – the programs concerned were open or not approved.
+Aktualisiere: {0} ⇒ Updating: {0}
+Repariere: {0} ⇒ Repairing: {0}
+Nach der Reparatur fehlen bei {0} weiterhin: {1} – das Installationsprogramm entfernt diese Dateien offenbar selbst. Sie gelten künftig nicht mehr als Schaden. ⇒ After the repair, {0} is still missing: {1} – the installer apparently removes these files itself. They will no longer count as damage.
+{0} (Reparatur, Code {1}) ⇒ {0} (repair, code {1})
+Aufräumen mit choco-cleaner … ⇒ Cleaning up with choco-cleaner …
+{0} aktualisiert ⇒ {0} updated
+{0} repariert ⇒ {0} repaired
+{0} fehlgeschlagen ⇒ {0} failed
+{0} übersprungen ⇒ {0} skipped
+{0} abgebrochen ⇒ {0} cancelled
+{0} erfolgreich ⇒ {0} succeeded
+{0} laufend oder wartend ⇒ {0} running or waiting
+Automatische Updates für Chocolatey – erzeugt vom Software-Center {0} ({1}, {2}). ⇒ Automatic updates for Chocolatey – generated by the Software-Center {0} ({1}, {2}).
+Wird von der Aufgabenplanung als SYSTEM ausgeführt. Bitte nicht von Hand ändern – das Software-Center überschreibt die Datei. ⇒ Run by Task Scheduler as SYSTEM. Please do not edit by hand – the Software-Center overwrites this file.
+
+# Navigation, Ansichten, Werkzeugleiste
+Software-Center ⇒ Software-Center
+Einstellungen ⇒ Settings
+Info ⇒ About
+Empfohlen ⇒ Recommended
+Programme suchen ⇒ Search programs
+Updates ⇒ Updates
+Umstieg ⇒ Take over
+Aktivität ⇒ Activity
+Konsole ⇒ Console
+Für Profis: choco-Befehle vor dem Start ansehen und ändern, eigene PowerShell-Befehle ausführen ⇒ For experts: view and change choco commands before they start, run your own PowerShell commands
+Befehle, die auf „Ausführen“ warten ⇒ Commands waiting for “Run”
+Große Kacheln ⇒ Large tiles
+Kleine Kacheln ⇒ Small tiles
+Listenansicht ⇒ List view
+Fehlgeschlagene wiederholen ⇒ Retry failed
+Liste leeren ⇒ Clear list
+Erledigte, fehlgeschlagene und abgebrochene Einträge ausblenden ⇒ Hide completed, failed and cancelled entries
+Alle abbrechen ⇒ Cancel all
+Grundausstattung auswählen ⇒ Select basic set
+Alle fehlenden auswählen ⇒ Select all missing
+Alle übernehmen ⇒ Take over all
+Neu prüfen ⇒ Check again
+Alle aktualisieren ⇒ Update all
+Programm suchen, z. B. Zoom, PDF oder Python … ⇒ Search for a program, e.g. Zoom, PDF or Python …
+Suchen ⇒ Search
+Filtern … ⇒ Filter …
+Systemkomponenten anzeigen ⇒ Show system components
+Windows-Updates (KB…), Laufzeitbibliotheken wie .NET, Visual C++ und WebView2, Chocolatey selbst sowie Hilfspakete ⇒ Windows updates (KB…), runtime libraries such as .NET, Visual C++ and WebView2, Chocolatey itself and helper packages
+Auswahl aufheben ⇒ Clear selection
+Ausgewählte installieren ⇒ Install selected
+Ausgewählte aktualisieren ⇒ Update selected
+Installieren und aktualisieren ⇒ Install and update
+Logdatei öffnen ⇒ Open log file
+Details ⇒ Details
+Zur Aktivitätsansicht wechseln ⇒ Go to the activity view
+Den laufenden Vorgang abbrechen ⇒ Cancel the running task
+Empfohlene Programme filtern … ⇒ Filter recommended programs …
+Installierte Programme filtern … ⇒ Filter installed programs …
+Updates filtern … ⇒ Filter updates …
+Empfohlene Programme ⇒ Recommended programs
+Hakt die Grundausstattung an (nur was noch fehlt): {0} ⇒ Ticks the basic set (only what is still missing): {0}
+Installiert wird erst mit „Ausgewählte installieren“. ⇒ Nothing is installed until you click “Install selected”.
+Programme, die ohne Software-Center installiert wurden. „Übernehmen“ stellt sie auf Chocolatey um: Sie bekommen dann Updates über das Software-Center. Einstellungen und Daten bleiben erhalten. ⇒ Programs that were installed without the Software-Center. “Take over” switches them to Chocolatey so they get updates through the Software-Center. Settings and data are kept.
+Automatische Updates und die Installation gelten für diesen Computer, Anzeige und Sprache für Ihr Benutzerkonto. ⇒ Automatic updates and the installation apply to this computer, display and language to your user account.
+Durchsucht den Chocolatey-Katalog mit über 10.000 Programmen. ⇒ Searches the Chocolatey catalog with more than 10,000 programs.
+Installierte Programme ⇒ Installed programs
+Alle Programme auf diesem Computer, die über Chocolatey verwaltet werden. ⇒ All programs on this computer that are managed by Chocolatey.
+Für Profis: die choco-Befehle, die als Nächstes laufen – vor dem Start ändern oder abwählen. Unten lassen sich eigene PowerShell-Befehle ausführen (mit Administratorrechten, werden protokolliert). ⇒ For experts: the choco commands that run next – change or untick them before they start. Below you can run your own PowerShell commands (with administrator rights; they are logged).
+Es wird geprüft, ob neuere Versionen verfügbar sind … ⇒ Checking whether newer versions are available …
+Wird erneut geprüft … ⇒ Checking again …
+Alle Programme sind auf dem neuesten Stand. ⇒ All programs are up to date.
+Für {0} Programm ist ein Update verfügbar. ⇒ An update is available for {0} program.
+Für {0} Programme sind Updates verfügbar. ⇒ Updates are available for {0} programs.
+{0} Programm ist von Updates ausgenommen. ⇒ {0} program is excluded from updates.
+{0} Programme sind von Updates ausgenommen. ⇒ {0} programs are excluded from updates.
+({0} ausgeblendet) ⇒ ({0} hidden)
+({0} Update ausgeblendet) ⇒ ({0} update hidden)
+({0} Updates ausgeblendet) ⇒ ({0} updates hidden)
+Installationen, Updates und Deinstallationen dieser Sitzung. ⇒ Installations, updates and uninstallations in this session.
+{0} Programm ausgewählt ⇒ {0} program selected
+{0} Programme ausgewählt ⇒ {0} programs selected
+
+# Leere Ansichten
+Chocolatey ist nicht installiert. Bitte das Software-Center neu starten und die Installation bestätigen. ⇒ Chocolatey is not installed. Please restart the Software-Center and confirm the installation.
+Es sind noch keine empfohlenen Programme eingetragen. ⇒ No recommended programs have been added yet.
+Die Auswahl wird in der Datei programme.json festgelegt. ⇒ The selection is defined in the file programme.json.
+Kein empfohlenes Programm passt zum Filter. ⇒ No recommended program matches the filter.
+Suche nach „{0}“ … ⇒ Searching for “{0}” …
+Keine Programme zu „{0}“ gefunden. ⇒ No programs found for “{0}”.
+Geben Sie oben einen Suchbegriff ein, z. B. „Zoom“, „PDF“ oder „Python“. ⇒ Enter a search term above, e.g. “Zoom”, “PDF” or “Python”.
+Installierte Programme werden ermittelt … ⇒ Finding installed programs …
+Kein installiertes Programm passt zum Filter. ⇒ No installed program matches the filter.
+Es sind nur Systemkomponenten installiert. ⇒ Only system components are installed.
+Sie werden mit dem Schalter „Systemkomponenten anzeigen“ eingeblendet. ⇒ Turn on “Show system components” to see them.
+Es sind noch keine Programme über Chocolatey installiert. ⇒ No programs have been installed with Chocolatey yet.
+Suche nach Updates … ⇒ Looking for updates …
+Das kann ein bis zwei Minuten dauern. ⇒ This can take a minute or two.
+{0} Update für Systemkomponenten ist ausgeblendet. ⇒ {0} update for system components is hidden.
+{0} Updates für Systemkomponenten sind ausgeblendet. ⇒ {0} updates for system components are hidden.
+Kein Update passt zum Filter. ⇒ No update matches the filter.
+Suche nach Programmen, die ohne Software-Center installiert wurden … ⇒ Looking for programs installed without the Software-Center …
+Alles erledigt: Es wurden keine bekannten Programme gefunden, die ohne Software-Center installiert sind. ⇒ All done: no known programs were found that were installed without the Software-Center.
+Programme aus dem Microsoft Store und unbekannte Programme bleiben unverändert. ⇒ Programs from the Microsoft Store and unknown programs are left unchanged.
+Noch keine Vorgänge. ⇒ No tasks yet.
+Installationen, Updates und Deinstallationen erscheinen hier – mit Laufzeit, Protokoll und der Möglichkeit, sie abzubrechen oder zu wiederholen. ⇒ Installations, updates and uninstallations appear here – with duration, log and the option to cancel or retry them.
+
+# Statuszeile
+Breche ab: ⇒ Cancelling:
+{0} {1} … ({2} von {3}) ⇒ {0} {1} … ({2} of {3})
+keine Rückmeldung ⇒ not responding
+Konsole: ⇒ Console:
+Prüfe, ob Programme geöffnet sind … ⇒ Checking whether programs are open …
+Automatische Updates laufen gerade im Hintergrund … ⇒ Automatic updates are running in the background …
+Ihre Aufträge starten danach. ⇒ Your tasks will start afterwards.
+Räume auf (choco-cleaner) … ⇒ Cleaning up (choco-cleaner) …
+Chocolatey wird installiert … ⇒ Installing Chocolatey …
+Ermittle installierte Programme … ⇒ Finding installed programs …
+Suche … ⇒ Searching …
+{0} Vorgang wartet in der Konsole auf „Ausführen“. ⇒ {0} task is waiting for “Run” in the console.
+{0} Vorgänge warten in der Konsole auf „Ausführen“. ⇒ {0} tasks are waiting for “Run” in the console.
+
+# Vorgänge
+Wird installiert … ⇒ Installing …
+Erfolgreich installiert ⇒ Installed successfully
+Installiere ⇒ Installing
+Wird aktualisiert … ⇒ Updating …
+Erfolgreich aktualisiert ⇒ Updated successfully
+Aktualisiere ⇒ Updating
+Wird entfernt … ⇒ Removing …
+Erfolgreich entfernt ⇒ Removed successfully
+Entferne ⇒ Removing
+Wird repariert … ⇒ Repairing …
+Erfolgreich repariert ⇒ Repaired successfully
+Repariere ⇒ Repairing
+Wird übernommen … ⇒ Taking over …
+Erfolgreich übernommen ⇒ Taken over successfully
+Übernehme ⇒ Taking over
+Die Liste der installierten Programme konnte nicht gelesen werden. {0} ⇒ The list of installed programs could not be read. {0}
+Prüfung auf beschädigte Installationen fehlgeschlagen: {0} ⇒ Checking for damaged installations failed: {0}
+⚠ Installation beschädigt – startet evtl. nicht. Bitte „Reparieren“. ⇒ ⚠ Installation damaged – may not start. Please click “Repair”.
+Diese Installation ist beschädigt und startet vermutlich nicht: {0} ⇒ This installation is damaged and probably won't start: {0}
+Windows Installer meldet fehlende Dateien. Meist war das Programm während eines Updates geöffnet – die Dateien wurden dann beim nächsten Neustart gelöscht. ⇒ Windows Installer reports missing files. Usually the program was open during an update – the files were then deleted at the next restart.
+Jetzt reparieren? Das Programm wird neu heruntergeladen und alle Dateien werden neu geschrieben. Einstellungen und Dokumente bleiben erhalten. ⇒ Repair now? The program is downloaded again and all files are rewritten. Settings and documents are kept.
+(Bei „Nein“ wird für diese Version nicht mehr nachgefragt. Die Reparatur geht weiterhin über den Knopf „Reparieren“.) ⇒ (If you choose “No”, you won't be asked again for this version. You can still repair it with the “Repair” button.)
+Suche nach selbst installierten Programmen fehlgeschlagen: {0} ⇒ Looking for programs installed without the Software-Center failed: {0}
+Ohne Software-Center installiert (Umstieg möglich): {0} ⇒ Installed without the Software-Center (can be taken over): {0}
+Auf diesem Computer ist {0} Programm installiert, das noch nicht über das Software-Center verwaltet wird: {1} ⇒ This computer has {0} program that is not yet managed by the Software-Center: {1}
+Auf diesem Computer sind {0} Programme installiert, die noch nicht über das Software-Center verwaltet werden: {1} ⇒ This computer has {0} programs that are not yet managed by the Software-Center: {1}
+Jetzt übernehmen? Sie bekommen dann Updates über das Software-Center – auch automatisch. Einstellungen und Daten bleiben erhalten; ältere Versionen werden dabei auf den neuesten Stand gebracht. ⇒ Take them over now? They will then get updates through the Software-Center – automatically, too. Settings and data are kept; older versions are brought up to date.
+(Die Übersicht steht jederzeit unter „Umstieg“.) ⇒ (The overview is always available under “Take over”.)
+Bitte warten, bis der laufende Vorgang für dieses Programm fertig ist. ⇒ Please wait until the running task for this program has finished.
+Von „{0}“ auf „{1}“ umsteigen? ⇒ Switch from “{0}” to “{1}”?
+„{0}“ wird entfernt und „{1}“ installiert. Lesezeichen, Passwörter und Einstellungen bleiben im Benutzerprofil erhalten. ⇒ “{0}” will be removed and “{1}” installed. Bookmarks, passwords and settings stay in the user profile.
+{0} wird automatisch aktualisiert ({1} → {2}). ⇒ {0} is being updated automatically ({1} → {2}).
+Die Suche nach Updates ist fehlgeschlagen. {0} ⇒ Looking for updates failed. {0}
+Suche fehlgeschlagen: {0} ⇒ Search failed: {0}
+Hinweis: Online-Katalog nicht erreichbar ({0}) – es wurde über choco gesucht. ⇒ Note: online catalog not reachable ({0}) – searched with choco instead.
+Der in der Konsole geänderte Befehl für „{0}“ ist ungültig – er muss mit „choco“ beginnen: ⇒ The command for “{0}” changed in the console is invalid – it must start with “choco”:
+„{0}“: Das Software-Center prüft noch, welche Programme schon installiert sind. Bitte in ein paar Sekunden noch einmal versuchen. ⇒ “{0}”: the Software-Center is still checking which programs are already installed. Please try again in a few seconds.
+Wartet auf „Ausführen“ in der Konsole ⇒ Waiting for “Run” in the console
+In der Warteschlange … ⇒ Queued …
+Soll der laufende Vorgang „{0}“ abgebrochen werden? ⇒ Cancel the running task “{0}”?
+Chocolatey und das Installationsprogramm werden sofort beendet. Das Programm kann dadurch unvollständig installiert bleiben – mit „Wiederholen“ lässt sich der Vorgang später erneut starten. ⇒ Chocolatey and the installer are stopped immediately. The program may be left partly installed – you can start the task again later with “Retry”.
+Wird abgebrochen … ⇒ Cancelling …
+Abbruch angefordert – beende choco und alle gestarteten Installationsprogramme … ⇒ Cancel requested – stopping choco and all installers it started …
+Alle Vorgänge abbrechen? ⇒ Cancel all tasks?
+{0} wartender Vorgang wird verworfen. ⇒ {0} waiting task will be discarded.
+{0} wartende Vorgänge werden verworfen. ⇒ {0} waiting tasks will be discarded.
+Der laufende Vorgang „{0}“ wird sofort beendet. Das Programm kann dadurch unvollständig installiert bleiben. ⇒ The running task “{0}” is stopped immediately. The program may be left partly installed.
+Es läuft gerade eine andere Installation. Bitte kurz warten und dann „Wiederholen“. ⇒ Another installation is in progress. Please wait a moment, then click “Retry”.
+Das Installationsprogramm meldet einen Fehler (1603). Ist das Programm noch geöffnet? Schließen und „Wiederholen“. ⇒ The installer reports an error (1603). Is the program still open? Close it and click “Retry”.
+Die Installation wurde abgebrochen. ⇒ The installation was cancelled.
+Eine andere Version dieses Programms ist bereits installiert. ⇒ Another version of this program is already installed.
+Die Installation ist durch eine Richtlinie gesperrt. ⇒ The installation is blocked by a policy.
+Reparatur nicht möglich – die installierte Version passt nicht zum Paket. Bitte entfernen und neu installieren. ⇒ Repair not possible – the installed version does not match the package. Please remove it and install it again.
+Zeitüberschreitung – der Vorgang wurde beendet. ⇒ Timed out – the task was stopped.
+Ein Neustart des Computers steht aus. Bitte neu starten und dann „Wiederholen“. ⇒ A computer restart is pending. Please restart, then click “Retry”.
+Eine Datei ist gesperrt – bitte das Programm schließen und „Wiederholen“. ⇒ A file is locked – please close the program and click “Retry”.
+Die Prüfsumme des Downloads stimmt nicht – das Paket ist evtl. veraltet. Später erneut versuchen. ⇒ The download checksum does not match – the package may be outdated. Try again later.
+Download fehlgeschlagen – bitte Internetverbindung prüfen und „Wiederholen“. ⇒ Download failed – please check the internet connection and click “Retry”.
+Das Paket wurde im Chocolatey-Katalog nicht gefunden. ⇒ The package was not found in the Chocolatey catalog.
+Fehlgeschlagen (Code {0}) – Details im Protokoll. ⇒ Failed (code {0}) – details in the log.
+Prüfe, ob das Programm geöffnet ist … ⇒ Checking whether the program is open …
+Zum Entfernen muss das Programm geschlossen werden. ⇒ The program must be closed before it can be removed.
+Zum Reparieren muss das Programm geschlossen werden. ⇒ The program must be closed before it can be repaired.
+Zum Neuinstallieren muss das Programm geschlossen werden. ⇒ The program must be closed before it can be reinstalled.
+Zum Aktualisieren muss das Programm geschlossen werden. ⇒ The program must be closed before it can be updated.
+„{0}“ ist noch geöffnet ({1}). ⇒ “{0}” is still open ({1}).
+Sonst kann der Vorgang hängen bleiben – oder Windows löscht beim nächsten Neustart Dateien, die gerade benutzt wurden, und das Programm startet danach nicht mehr (typisch bei LibreOffice). ⇒ Otherwise the task may hang – or Windows deletes files that were in use at the next restart, and the program no longer starts afterwards (typical for LibreOffice).
+Ja: Programm jetzt schließen und fortfahren (nicht gespeicherte Daten können verloren gehen) ⇒ Yes: close the program now and continue (unsaved data may be lost)
+Nein: trotzdem fortfahren (nicht empfohlen) ⇒ No: continue anyway (not recommended)
+Abbrechen: dieses Programm überspringen ⇒ Cancel: skip this program
+Schließe {0} … ⇒ Closing {0} …
+Geöffnet: {0} – wird vor dem Vorgang geschlossen. ⇒ Open: {0} – will be closed before the task.
+Programm geschlossen ({0} beendet, {1} hart beendet, {2} nicht möglich). ⇒ Program closed ({0} closed, {1} killed, {2} not possible).
+Geöffnet: {0} – trotzdem fortgesetzt. ⇒ Open: {0} – continued anyway.
+Übersprungen – {0} war geöffnet ⇒ Skipped – {0} was open
+Wieder gestartet (ohne Administratorrechte): {0} ⇒ Restarted (without administrator rights): {0}
+Konnte nicht wieder gestartet werden: {0} ⇒ Could not be restarted: {0}
+Hinweis: Vom Installationsprogramm mit Administratorrechten gestartet: {0} ⇒ Note: started by the installer with administrator rights: {0}
+„{0}“ wurde vom Installationsprogramm automatisch gestartet und läuft jetzt mit Administratorrechten ({1}). ⇒ “{0}” was started automatically by the installer and is now running with administrator rights ({1}).
+Das ist unnötig und kann Probleme machen – ein Sync-Programm wie Nextcloud legt Dateien dann z. B. mit Administratorrechten an. ⇒ This is unnecessary and can cause problems – a sync program such as Nextcloud would then, for example, create files with administrator rights.
+Jetzt beenden und ohne Administratorrechte neu starten? (empfohlen) ⇒ Close it now and restart it without administrator rights? (recommended)
+Wird von Updates ausgenommen … ⇒ Excluding from updates …
+Wird wieder in Updates einbezogen … ⇒ Including in updates again …
+✓ Von Updates ausgenommen ⇒ ✓ Excluded from updates
+✓ Wird wieder aktualisiert ⇒ ✓ Will be updated again
+✗ Änderung fehlgeschlagen – siehe Protokoll ⇒ ✗ Change failed – see log
+Anheften fehlgeschlagen. {0} ⇒ Pinning failed. {0}
+Von Updates ausnehmen ⇒ Exclude from updates
+Umsteigen auf „{0}“ ({1}) … ⇒ Switch to “{0}” ({1}) …
+Reparieren (neu installieren) … ⇒ Repair (reinstall) …
+Entfernen … ⇒ Remove …
+Protokoll anzeigen ⇒ Show log
+Paket-ID kopieren ({0}) ⇒ Copy package ID ({0})
+Angehakt: Das Programm wird nicht mehr aktualisiert – weder hier noch bei den automatischen Updates. ⇒ Ticked: the program is no longer updated – neither here nor by automatic updates.
+Soll „{0}“ wirklich von diesem Computer entfernt werden? ⇒ Do you really want to remove “{0}” from this computer?
+„{0}“ reparieren? ⇒ Repair “{0}”?
+Das Programm wird neu heruntergeladen und in der installierten Version vollständig neu geschrieben – z. B. wenn es nicht mehr startet. Einstellungen und Dokumente bleiben erhalten. ⇒ The program is downloaded again and the installed version is completely rewritten – e.g. if it no longer starts. Settings and documents are kept.
+Übersprungen – in der Konsole abgewählt ⇒ Skipped – unticked in the console
+Übersprungen – der geänderte Befehl muss mit „choco“ beginnen ⇒ Skipped – the changed command must start with “choco”
+Befehl wurde in der Konsole geändert. ⇒ The command was changed in the console.
+FEHLER: choco konnte nicht gestartet werden: {0} ⇒ ERROR: choco could not be started: {0}
+==== Aufräumen mit choco-cleaner ==== ⇒ ==== Cleaning up with choco-cleaner ====
+Fehler beim Aufräumen: {0} ⇒ Error during cleanup: {0}
+Aufräumen abgeschlossen. ⇒ Cleanup finished.
+choco-cleaner meldet Code {0}. ⇒ choco-cleaner reports code {0}.
+Download … {0} % ⇒ Download … {0} %
+Hinweis: Seit {0} Minuten keine Ausgabe. Große Programme brauchen manchmal länger – evtl. wartet das Installationsprogramm aber auch, z. B. weil das Programm noch geöffnet ist. Der Vorgang kann über „Abbrechen“ beendet und später wiederholt werden. ⇒ Note: no output for {0} minutes. Large programs sometimes take longer – but the installer may also be waiting, e.g. because the program is still open. You can stop the task with “Cancel” and retry it later.
+Keine Rückmeldung seit {0} – evtl. Programm schließen oder abbrechen ⇒ No response for {0} – close the program or cancel if necessary
+Abgebrochen ⇒ Cancelled
+ABGEBROCHEN durch den Benutzer. ⇒ CANCELLED by the user.
+Neustart nötig ⇒ restart required
+Erfolgreich abgeschlossen (Exit-Code {0}, Dauer {1}). ⇒ Completed successfully (exit code {0}, duration {1}).
+⚠ Nur aus Chocolatey entfernt – Programm evtl. noch installiert ⇒ ⚠ Only removed from Chocolatey – the program may still be installed
+ACHTUNG: Chocolatey meldet „already uninstalled by other means“. Entfernt wurde nur der Paketeintrag, das Programm selbst ist möglicherweise noch installiert. Bitte unter Windows-Einstellungen → Apps prüfen. ⇒ CAUTION: Chocolatey reports “already uninstalled by other means”. Only the package entry was removed; the program itself may still be installed. Please check under Windows Settings → Apps.
+Hinweis: Ein vom Installationsprogramm gestartetes Programm läuft weiter (z. B. Nextcloud). Der Vorgang ist trotzdem abgeschlossen. ⇒ Note: a program started by the installer keeps running (e.g. Nextcloud). The task is complete nevertheless.
+FEHLGESCHLAGEN (Exit-Code {0}, Dauer {1}). ⇒ FAILED (exit code {0}, duration {1}).
+{0} Vorgang erfolgreich ⇒ {0} task succeeded
+{0} Vorgänge erfolgreich ⇒ {0} tasks succeeded
+Fertig: {0}. ⇒ Done: {0}.
+choco-cleaner hat aufgeräumt. ⇒ choco-cleaner cleaned up.
+Aufräumen mit choco-cleaner fehlgeschlagen (siehe Protokoll). ⇒ Cleanup with choco-cleaner failed (see log).
+{0} Vorgang ist fehlgeschlagen. ⇒ {0} task failed.
+{0} Vorgänge sind fehlgeschlagen. ⇒ {0} tasks failed.
+Die Ansicht „Aktivität“ zeigt den Grund. Dort lässt sich jeder Vorgang mit „Wiederholen“ erneut starten oder über „Protokoll“ genauer ansehen. ⇒ The “Activity” view shows the reason. There you can start each task again with “Retry” or look at it in detail with “Log”.
+Nicht vollständig entfernt: {0} ⇒ Not completely removed: {0}
+Chocolatey hat nur den Paketeintrag gelöscht, weil das Paket sein Programm nicht gefunden hat. Das Programm ist wahrscheinlich noch installiert. Bitte unter Windows-Einstellungen → Apps → Installierte Apps prüfen und dort deinstallieren. ⇒ Chocolatey only deleted the package entry because the package could not find its program. The program is probably still installed. Please check under Windows Settings → Apps → Installed apps and uninstall it there.
+Mindestens ein Programm benötigt einen Neustart des Computers, damit die Installation abgeschlossen wird. ⇒ At least one program needs a computer restart to complete the installation.
+
+# Protokollfenster und Info
+Schließen ⇒ Close
+In Zwischenablage kopieren ⇒ Copy to clipboard
+Protokoll – {0} ⇒ Log – {0}
+Chocolatey: nicht gefunden ⇒ Chocolatey: not found
+Lizenz: MIT – Nutzung, Weitergabe und Änderung frei erlaubt, ohne Gewähr (siehe Datei LICENSE). ⇒ License: MIT – free to use, share and modify, without warranty (see the LICENSE file).
+Grafische Oberfläche zum Installieren, Aktualisieren und Entfernen von Programmen mit Chocolatey. Kein Produkt von Chocolatey Software, Inc. ⇒ Graphical interface for installing, updating and removing programs with Chocolatey. Not a product of Chocolatey Software, Inc.
+Programmauswahl: {0} ⇒ Program selection: {0}
+Logdatei: {0} ⇒ Log file: {0}
+
+# Konsole
+Vor dem Start hier anhalten ⇒ Hold here before starting
+Eingeschaltet startet kein Vorgang von selbst: Installieren, Aktualisieren, Entfernen usw. landen hier und laufen erst nach „Ausführen“. ⇒ When on, no task starts by itself: installs, updates, removals etc. wait here and only run after “Run”.
+Als Nächstes ⇒ Up next
+Änderungen zurücksetzen ⇒ Reset changes
+Alle geänderten Befehle wieder auf den Vorschlag des Software-Centers setzen ⇒ Set all changed commands back to the Software-Center's suggestion
+Alle verwerfen ⇒ Discard all
+Wartende Vorgänge entfernen und angehakte Programme abwählen ⇒ Remove waiting tasks and untick selected programs
+Ausführen ⇒ Run
+Häkchen: wird ausgeführt. Ohne Häkchen wird der Befehl übersprungen. ⇒ Ticked: will run. Unticked: the command is skipped.
+Befehl vor dem Start ändern, z. B. eine Version (--version=1.2.3) oder Parameter ergänzen. Er muss mit „choco“ beginnen. ⇒ Change the command before it starts, e.g. add a version (--version=1.2.3) or parameters. It must start with “choco”.
+Leeren ⇒ Clear
+–  Ausgabe aller Vorgänge und eigener Befehle ⇒ –  output of all tasks and your own commands
+Den laufenden eigenen Befehl beenden ⇒ Stop your running command
+Ausführen ⏎ ⇒ Run ⏎
+Eigener PowerShell-Befehl (läuft mit Administratorrechten), z. B. choco list, choco info vlc, choco pin list. Enter = ausführen, Pfeil hoch/runter = frühere Befehle. ⇒ Your own PowerShell command (runs with administrator rights), e.g. choco list, choco info vlc, choco pin list. Enter = run, arrow up/down = previous commands.
+wartet auf „Ausführen“ ⇒ waiting for “Run”
+in der Warteschlange ⇒ queued
+angehakt ⇒ ticked
+Keine wartenden Befehle. Hier erscheinen die choco-Befehle für angehakte Programme und für Vorgänge in der Warteschlange. ⇒ No waiting commands. The choco commands for ticked programs and queued tasks appear here.
+Mit „Vor dem Start hier anhalten“ startet nichts, bevor Sie auf „Ausführen“ klicken. ⇒ With “Hold here before starting”, nothing starts until you click “Run”.
+Häkchen = wird ausgeführt. Befehle lassen sich vor dem Start ändern (gelb = geändert, rot = ungültig). ⇒ Tick = will run. Commands can be changed before they start (yellow = changed, red = invalid).
+{0} Vorgang wartet auf „Ausführen“. ⇒ {0} task is waiting for “Run”.
+{0} Vorgänge warten auf „Ausführen“. ⇒ {0} tasks are waiting for “Run”.
+Läuft gerade: ⇒ Running now:
+Diese Befehle sind ungültig – sie müssen mit „choco“ beginnen: ⇒ These commands are invalid – they must start with “choco”:
+Eigene PowerShell-Befehle bitte unten in der Konsole eingeben. Häkchen entfernen oder „Änderungen zurücksetzen“, um ohne sie fortzufahren. ⇒ Please enter your own PowerShell commands in the console below. Untick them or click “Reset changes” to continue without them.
+{0} wartender Vorgang wird entfernt ⇒ {0} waiting task will be removed
+{0} wartende Vorgänge werden entfernt ⇒ {0} waiting tasks will be removed
+{0} angehaktes Programm wird abgewählt ⇒ {0} ticked program will be unticked
+{0} angehakte Programme werden abgewählt ⇒ {0} ticked programs will be unticked
+Alle Befehle unter „Als Nächstes“ verwerfen? ⇒ Discard all commands under “Up next”?
+Ein gerade laufender Vorgang läuft weiter. ⇒ A task that is already running continues.
+Konsole: Vorgänge starten ab jetzt erst nach „Ausführen“. ⇒ Console: from now on, tasks only start after “Run”.
+{0} Vorgang wartet noch auf „Ausführen“. Jetzt ausführen? ⇒ {0} task is still waiting for “Run”. Run it now?
+{0} Vorgänge warten noch auf „Ausführen“. Jetzt ausführen? ⇒ {0} tasks are still waiting for “Run”. Run them now?
+Es läuft noch ein Befehl – bitte warten oder „Abbrechen“. ⇒ A command is still running – please wait or click “Cancel”.
+Das Software-Center arbeitet gerade (siehe Statuszeile). Eigene Befehle bitte danach ausführen – sonst kommen sich zwei choco-Aufrufe in die Quere. ⇒ The Software-Center is busy (see status bar). Please run your own commands afterwards – otherwise two choco calls would get in each other's way.
+(-y ergänzt: Rückfragen von choco lassen sich in der Konsole nicht beantworten) ⇒ (-y added: choco prompts cannot be answered in the console)
+Konsole> ⇒ Console>
+FEHLER: PowerShell konnte nicht gestartet werden: {0} ⇒ ERROR: PowerShell could not be started: {0}
+Konsole: fertig ({0}, Dauer {1}). ⇒ Console: finished ({0}, duration {1}).
+abgebrochen ⇒ cancelled
+Abbruch angefordert – beende den Befehl samt gestarteter Programme … ⇒ Cancel requested – stopping the command and the programs it started …
+
+# Einstellungen: automatische Updates
+Automatische Updates ⇒ Automatic updates
+Aktualisiert alle über Chocolatey installierten Programme im Hintergrund – auch wenn niemand angemeldet ist. Geöffnete Programme werden übersprungen und beim nächsten Mal aktualisiert, angeheftete bleiben unverändert. Systemkomponenten werden immer mit aktualisiert. ⇒ Updates all programs installed with Chocolatey in the background – even when nobody is signed in. Open programs are skipped and updated next time; programs excluded from updates stay unchanged. System components are always updated too.
+Zeitpunkt ⇒ Schedule
+Täglich ⇒ Daily
+Wöchentlich ⇒ Weekly
+Montag ⇒ Monday
+Dienstag ⇒ Tuesday
+Mittwoch ⇒ Wednesday
+Donnerstag ⇒ Thursday
+Freitag ⇒ Friday
+Samstag ⇒ Saturday
+Sonntag ⇒ Sunday
+um ⇒ at
+Uhr ⇒
+Verpasste Termine nachholen, sobald der Computer läuft ⇒ Run missed schedules as soon as the computer is on
+Auch im Akkubetrieb ausführen ⇒ Also run on battery power
+Jetzt ausführen ⇒ Run now
+Wird eingerichtet … ⇒ Setting up …
+Wird geprüft … ⇒ Checking …
+Läuft gerade … ⇒ Running …
+Eingeschaltet ⇒ On
+nächste Ausführung: {0} ⇒ next run: {0}
+Ausgeschaltet ⇒ Off
+(Änderungen noch nicht übernommen) ⇒ (changes not applied yet)
+Gestartet: {0} ⇒ Started: {0}
+Letzte Ausführung: {0} ⇒ Last run: {0}
+Repariert: {0} ⇒ Repaired: {0}
+Fehlgeschlagen: {0} ⇒ Failed: {0}
+Noch nicht ausgeführt. ⇒ Not run yet.
+Das Skript für automatische Updates wurde aktualisiert ({0}). ⇒ The script for automatic updates was updated ({0}).
+Software-Center {0}: aktualisiert alle über Chocolatey installierten Programme. Geöffnete Programme werden übersprungen. ⇒ Software-Center {0}: updates all programs installed with Chocolatey. Open programs are skipped.
+Automatische Updates eingeschaltet: wöchentlich ({0}) um {1} Uhr. ⇒ Automatic updates turned on: weekly ({0}) at {1}.
+Automatische Updates eingeschaltet: täglich um {0} Uhr. ⇒ Automatic updates turned on: daily at {0}.
+Automatische Updates ausgeschaltet. ⇒ Automatic updates turned off.
+Automatische Updates konnten nicht eingerichtet werden: {0} ⇒ Automatic updates could not be set up: {0}
+Die automatischen Updates konnten nicht eingerichtet werden: ⇒ The automatic updates could not be set up:
+Automatische Updates wurden von Hand gestartet. ⇒ Automatic updates were started manually.
+Die automatischen Updates konnten nicht gestartet werden: ⇒ The automatic updates could not be started:
+Automatische Updates sind fertig – die Listen werden aktualisiert. ⇒ Automatic updates have finished – refreshing the lists.
+
+# Einstellungen: Anzeige
+Anzeige ⇒ Display
+Windows-Updates (KB…), Laufzeitbibliotheken wie .NET, Visual C++ und WebView2, Chocolatey selbst sowie Hilfspakete (z. B. python315 zu Python 3). Standard: ausgeblendet – die Listen „Installiert“ und „Updates“ zeigen dann nur Programme für Benutzer. ⇒ Windows updates (KB…), runtime libraries such as .NET, Visual C++ and WebView2, Chocolatey itself and helper packages (e.g. python315 for Python 3). Default: hidden – the “Installed” and “Updates” lists then only show programs for users.
+
+# Details des Paketes
+Auf chocolatey.org öffnen ⇒ Open on chocolatey.org
+Paket-ID kopieren ⇒ Copy package ID
+Paketinformationen werden geladen … ⇒ Loading package information …
+Details – {0} ⇒ Details – {0}
+installiert: {0} ⇒ installed: {0}
+neueste: {0} ⇒ latest: {0}
+Der Chocolatey-Katalog ist nicht erreichbar – angezeigt werden die Angaben des installierten Pakets. ⇒ The Chocolatey catalog cannot be reached – showing the information from the installed package.
+Das Paket steht nicht im Chocolatey-Katalog – angezeigt werden die Angaben des installierten Pakets. ⇒ The package is not in the Chocolatey catalog – showing the information from the installed package.
+Die Paketinformationen konnten nicht geladen werden: {0} ⇒ The package information could not be loaded: {0}
+Beschreibung ⇒ Description
+Paket-ID ⇒ Package ID
+Neueste Version ⇒ Latest version
+Installierte Version ⇒ Installed version
+(von Updates ausgenommen) ⇒ (excluded from updates)
+Veröffentlicht ⇒ Published
+{0} (diese Version: {1}) ⇒ {0} (this version: {1})
+Autoren ⇒ Authors
+Paketbetreuer ⇒ Package maintainers
+Freigegeben – von den Moderatoren geprüft ⇒ Approved – reviewed by the moderators
+Ausgenommen – geprüft, mit genehmigter Ausnahme ⇒ Exempted – reviewed, with an approved exemption
+Eingereicht – noch nicht geprüft ⇒ Submitted – not reviewed yet
+Freigabe ⇒ Approval
+Unauffällig ⇒ Not flagged
+Auffällig – Details auf der Paketseite ⇒ Flagged – see the package page for details
+Ausgenommen ⇒ Exempted
+Wird untersucht ⇒ Under investigation
+Ausstehend ⇒ Pending
+Unbekannt ⇒ Unknown
+Virenscan ⇒ Virus scan
+Bestanden ⇒ Passed
+Fehlgeschlagen ⇒ Failed
+Automatische Tests ⇒ Automated tests
+Abhängigkeiten ⇒ Dependencies
+keine ⇒ none
+Schlagwörter ⇒ Tags
+Paketgröße ⇒ Package size
+Informationen ⇒ Information
+Projektseite ⇒ Project website
+Paketseite auf chocolatey.org ⇒ Package page on chocolatey.org
+Lizenz ⇒ License
+Dokumentation ⇒ Documentation
+Fehler melden ⇒ Report a bug
+Quellcode des Programms ⇒ Program source code
+Quellcode des Pakets ⇒ Package source code
+Versionshinweise ⇒ Release notes
+
+# Chocolatey einrichten
+Chocolatey ist nicht installiert. ⇒ Chocolatey is not installed.
+Chocolatey ist auf diesem Computer noch nicht installiert. ⇒ Chocolatey is not installed on this computer yet.
+Das Software-Center benötigt Chocolatey, um Programme zu installieren. Soll Chocolatey jetzt installiert werden? (Internetverbindung erforderlich) ⇒ The Software-Center needs Chocolatey to install programs. Install Chocolatey now? (Internet connection required)
+==== Installiere Chocolatey ==== ⇒ ==== Installing Chocolatey ====
+Chocolatey wurde installiert. ⇒ Chocolatey was installed.
+Die Installation von Chocolatey ist fehlgeschlagen. {0} ⇒ Installing Chocolatey failed. {0}
+Chocolatey konnte nicht installiert werden. Die Details stehen im Protokoll. ⇒ Chocolatey could not be installed. See the log for details.
+'@
+}
+
+$LocMap = $null
+if ($script:Lang -eq 'en') {
+    $LocMap = New-Object 'System.Collections.Generic.Dictionary[string,string]' ([StringComparer]::Ordinal)
+    foreach ($line in (Get-EnglishText).Split("`n")) {
+        $line = $line.Trim()
+        $i = $line.IndexOf([char]0x21D2)
+        if ($i -lt 1 -or $line.StartsWith('#')) { continue }
+        $LocMap[$line.Substring(0, $i).Trim()] = $line.Substring($i + 1).Trim()
+    }
+}
+#endregion
+
+$AppCopyright = '© 2026 Volker Rust (' + (T 'mit Hilfe von KI erstellt') + ')'
+$AppLicense   = T 'MIT-Lizenz'
 
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Xaml
 try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch { }
@@ -71,6 +695,20 @@ function Show-Message {
     $i = [System.Windows.MessageBoxImage]$Icon
     if ($Owner) { return [System.Windows.MessageBox]::Show($Owner, $Text, $AppName, $b, $i) }
     return [System.Windows.MessageBox]::Show($Text, $AppName, $b, $i)
+}
+
+function Convert-XamlText([string]$Xaml) {
+    # Übersetzt die sichtbaren Texte einer XAML-Vorlage (Text, Content, ToolTip, Header, Tag, Title).
+    # Bindungen ({Binding …}) und Texte ohne Übersetzung bleiben unverändert.
+    if (-not $LocMap) { return $Xaml }
+    $eval = [System.Text.RegularExpressions.MatchEvaluator]{
+        param($m)
+        $raw = [System.Net.WebUtility]::HtmlDecode($m.Groups[2].Value)
+        $r = $null
+        if ($LocMap.TryGetValue($raw, [ref]$r)) { return $m.Groups[1].Value + [System.Security.SecurityElement]::Escape($r) + '"' }
+        return $m.Value
+    }
+    return [regex]::Replace($Xaml, '(\s(?:Text|Content|ToolTip|Header|Tag|Title)=")([^"{][^"]*)"', $eval)
 }
 
 #region ---------- App-Symbol (wird zur Laufzeit gezeichnet) ----------
@@ -121,34 +759,161 @@ function Save-AppIcon {
 }
 #endregion
 
-#region ---------- Verknüpfung anlegen (-CreateShortcut) ----------
+#region ---------- Verknüpfungen und Installation auf diesem Computer ----------
+$script:LinkName         = "$AppName.lnk"
+$script:InstallDir       = Join-Path $env:ProgramFiles 'SoftwareCenter'
+$script:UninstallKey     = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\SoftwareCenter-Chocolatey'
+$script:InstallFiles     = @('SoftwareCenter.ps1', 'programme.json', 'LICENSE', 'ANLEITUNG.md', 'README.md')
+$script:ShortcutDirs     = @([Environment]::GetFolderPath('CommonPrograms'), [Environment]::GetFolderPath('CommonDesktopDirectory'))
+$script:UserShortcutDirs = @([Environment]::GetFolderPath('Programs'), [Environment]::GetFolderPath('Desktop'))
+$script:AutoTaskName     = 'Automatische Updates'   # Name der Aufgabe – nicht übersetzen, sonst entstünde eine zweite
+$script:AutoTaskPath     = '\Software-Center\'
+
+function Test-SamePath([string]$A, [string]$B) {
+    if (-not $A -or -not $B) { return $false }
+    try { return [string]::Equals([IO.Path]::GetFullPath($A).TrimEnd('\'), [IO.Path]::GetFullPath($B).TrimEnd('\'), [StringComparison]::OrdinalIgnoreCase) }
+    catch { return $false }
+}
+
+function New-AppShortcut([string]$LnkPath, [string]$Script, [string]$IconPath) {
+    $wsh = New-Object -ComObject WScript.Shell
+    $lnk = $wsh.CreateShortcut($LnkPath)
+    $lnk.TargetPath       = $PsExe
+    $lnk.Arguments        = '-NoProfile -ExecutionPolicy Bypass -STA -WindowStyle Hidden -File "' + $Script + '"'
+    $lnk.WorkingDirectory = Split-Path -Parent $Script
+    $lnk.Description      = T 'Programme installieren, aktualisieren und entfernen'
+    $lnk.WindowStyle      = 7
+    if ($IconPath) { $lnk.IconLocation = "$IconPath,0" }
+    $lnk.Save()
+    # Häkchen "Als Administrator ausführen" setzen
+    $bytes = [System.IO.File]::ReadAllBytes($LnkPath)
+    $bytes[0x15] = $bytes[0x15] -bor 0x20
+    [System.IO.File]::WriteAllBytes($LnkPath, $bytes)
+}
+
+function Get-ShortcutScript([string]$LnkPath) {
+    # Welches SoftwareCenter.ps1 startet diese Verknüpfung? Leer = keine Verknüpfung des Software-Centers.
+    try {
+        $lnk = (New-Object -ComObject WScript.Shell).CreateShortcut($LnkPath)
+        if ($lnk.Arguments -match '-File\s+"([^"]*SoftwareCenter\.ps1)"') { return $matches[1] }
+    } catch { }
+    return ''
+}
+
+function Get-InstallInfo {
+    # Ist das Software-Center auf diesem Computer installiert (Programme-Ordner und Eintrag unter „Apps“)?
+    $target = Join-Path $script:InstallDir 'SoftwareCenter.ps1'
+    $info = [ordered]@{ Installed = $false; Version = ''; Dir = $script:InstallDir; Script = $target; RunningInstalled = (Test-SamePath $AppDir $script:InstallDir) }
+    if ((Test-Path -LiteralPath $script:UninstallKey) -and (Test-Path -LiteralPath $target)) {
+        $info.Installed = $true
+        try { $info.Version = [string](Get-ItemProperty -LiteralPath $script:UninstallKey -ErrorAction Stop).DisplayVersion } catch { }
+    }
+    return [pscustomobject]$info
+}
+
+function Install-SoftwareCenter([bool]$ReplaceConfig = $true) {
+    # Programm in den Programme-Ordner kopieren, Verknüpfungen für alle Benutzer anlegen, unter „Apps“ eintragen
+    $dir = $script:InstallDir
+    $target = Join-Path $dir 'SoftwareCenter.ps1'
+    if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
+    $copied = New-Object System.Collections.Generic.List[string]
+    if (-not (Test-SamePath $AppDir $dir)) {
+        foreach ($f in $script:InstallFiles) {
+            $src = Join-Path $AppDir $f
+            if (-not (Test-Path -LiteralPath $src)) { continue }
+            $dst = Join-Path $dir $f
+            if ($f -eq 'programme.json' -and (Test-Path -LiteralPath $dst)) {
+                if (-not $ReplaceConfig) { continue }
+                if ([IO.File]::ReadAllText($dst) -ne [IO.File]::ReadAllText($src)) { Copy-Item -LiteralPath $dst -Destination ($dst + '.bak') -Force }
+            }
+            Copy-Item -LiteralPath $src -Destination $dst -Force
+            $copied.Add($f)
+        }
+    }
+    $icon = Join-Path $dir 'SoftwareCenter.ico'
+    try { Save-AppIcon $icon } catch { $icon = $null }
+    foreach ($d in $script:ShortcutDirs) {
+        if (-not $d) { continue }
+        if (-not (Test-Path -LiteralPath $d)) { New-Item -ItemType Directory -Path $d -Force | Out-Null }
+        New-AppShortcut (Join-Path $d $script:LinkName) $target $icon
+    }
+    # Eintrag unter Windows-Einstellungen → Apps (dort lässt sich das Software-Center auch deinstallieren)
+    $k = $script:UninstallKey
+    if (-not (Test-Path -LiteralPath $k)) { New-Item -Path $k -Force | Out-Null }
+    $size = 0
+    foreach ($f in @(Get-ChildItem -LiteralPath $dir -File -ErrorAction SilentlyContinue)) { $size += $f.Length }
+    $vals = [ordered]@{
+        DisplayName = (T 'Software-Center für Chocolatey'); DisplayVersion = $AppVersion; Publisher = 'Volker Rust'
+        InstallLocation = $dir; DisplayIcon = $(if ($icon) { $icon } else { $PsExe }); URLInfoAbout = $AppUrl
+        UninstallString = '"' + $PsExe + '" -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + $target + '" -Uninstall'
+        InstallDate = (Get-Date).ToString('yyyyMMdd')
+    }
+    foreach ($n in $vals.Keys) { New-ItemProperty -LiteralPath $k -Name $n -Value $vals[$n] -PropertyType String -Force | Out-Null }
+    foreach ($n in 'NoModify', 'NoRepair') { New-ItemProperty -LiteralPath $k -Name $n -Value 1 -PropertyType DWord -Force | Out-Null }
+    New-ItemProperty -LiteralPath $k -Name 'EstimatedSize' -Value ([int][Math]::Ceiling($size / 1KB)) -PropertyType DWord -Force | Out-Null
+    # Eigene Verknüpfungen auf eine andere Kopie entfernen – sonst stünde „Software-Center“ doppelt im Startmenü
+    $removed = 0
+    foreach ($d in $script:UserShortcutDirs) {
+        if (-not $d) { continue }
+        $l = Join-Path $d $script:LinkName
+        if (-not (Test-Path -LiteralPath $l)) { continue }
+        $s = Get-ShortcutScript $l
+        if ($s -and -not (Test-SamePath $s $target)) { Remove-Item -LiteralPath $l -Force; $removed++ }
+    }
+    return [pscustomobject]@{ Dir = $dir; Script = $target; Copied = $copied.ToArray(); RemovedUserShortcuts = $removed }
+}
+
+function Uninstall-SoftwareCenter([bool]$RemoveAutoUpdate) {
+    # Verknüpfungen, Eintrag unter „Apps“ und Programmdateien entfernen. Mit Chocolatey installierte Programme bleiben.
+    $dir = $script:InstallDir
+    $target = Join-Path $dir 'SoftwareCenter.ps1'
+    # Nicht im Programmordner stehen bleiben, sonst lässt er sich nicht löschen
+    try { Set-Location -LiteralPath $env:SystemRoot; [Environment]::CurrentDirectory = $env:SystemRoot } catch { }
+    foreach ($d in $script:ShortcutDirs) {
+        if (-not $d) { continue }
+        $l = Join-Path $d $script:LinkName
+        if ((Test-Path -LiteralPath $l) -and (Test-SamePath (Get-ShortcutScript $l) $target)) { Remove-Item -LiteralPath $l -Force }
+    }
+    if (Test-Path -LiteralPath $script:UninstallKey) { Remove-Item -LiteralPath $script:UninstallKey -Recurse -Force }
+    $files = @($script:InstallFiles) + @('programme.json.bak', 'SoftwareCenter.ico')
+    if ($RemoveAutoUpdate) {
+        try { Unregister-ScheduledTask -TaskName $script:AutoTaskName -TaskPath $script:AutoTaskPath -Confirm:$false -ErrorAction Stop } catch { }
+    }
+    # Das Skript nur behalten, solange die Aufgabe es noch braucht
+    if (-not (Test-AutoTaskExists)) { $files += 'AutoUpdate.ps1' }
+    foreach ($f in $files) {
+        $p = Join-Path $dir $f
+        if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -Force }
+    }
+    if ((Test-Path -LiteralPath $dir) -and -not (Get-ChildItem -LiteralPath $dir -Force -ErrorAction SilentlyContinue)) { Remove-Item -LiteralPath $dir -Force -ErrorAction SilentlyContinue }
+}
+
+function Test-AutoTaskExists {
+    return [bool](Get-ScheduledTask -TaskName $script:AutoTaskName -TaskPath $script:AutoTaskPath -ErrorAction SilentlyContinue)
+}
+
+function Get-UninstallQuestion {
+    return (T 'Das Software-Center von diesem Computer entfernen?') + "`n`n" +
+           ((T 'Entfernt werden die Programmdateien in „{0}“, die Verknüpfungen im Startmenü und auf dem Desktop sowie der Eintrag unter „Apps“. Programme, die mit Chocolatey installiert wurden, bleiben erhalten.') -f $script:InstallDir)
+}
+
+function Get-RemoveAutoQuestion {
+    return (T 'Die automatischen Updates sind eingeschaltet. Sollen sie ebenfalls entfernt werden?') + "`n`n" +
+           (T 'Ja: Die Aufgabe für automatische Updates wird gelöscht.') + "`n" +
+           (T 'Nein: Die Programme werden weiterhin automatisch aktualisiert – auch ohne Software-Center.')
+}
+
 if ($CreateShortcut) {
+    # Verknüpfung auf diese Kopie für den angemeldeten Benutzer (Desktop und Startmenü)
     try {
         $iconDir = Join-Path $env:LOCALAPPDATA 'SoftwareCenter'
         if (-not (Test-Path -LiteralPath $iconDir)) { New-Item -ItemType Directory -Path $iconDir -Force | Out-Null }
         $iconPath = Join-Path $iconDir 'SoftwareCenter.ico'
         try { Save-AppIcon $iconPath } catch { $iconPath = $null }
-
-        $wsh = New-Object -ComObject WScript.Shell
-        $targets = @([Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('Programs'))
-        foreach ($dir in $targets) {
-            $lnkPath = Join-Path $dir "$AppName.lnk"
-            $lnk = $wsh.CreateShortcut($lnkPath)
-            $lnk.TargetPath       = $PsExe
-            $lnk.Arguments        = "-NoProfile -ExecutionPolicy Bypass -STA -WindowStyle Hidden -File `"$ScriptPath`""
-            $lnk.WorkingDirectory = $AppDir
-            $lnk.Description      = 'Programme installieren, aktualisieren und entfernen'
-            $lnk.WindowStyle      = 7
-            if ($iconPath) { $lnk.IconLocation = "$iconPath,0" }
-            $lnk.Save()
-            # Häkchen "Als Administrator ausführen" setzen
-            $bytes = [System.IO.File]::ReadAllBytes($lnkPath)
-            $bytes[0x15] = $bytes[0x15] -bor 0x20
-            [System.IO.File]::WriteAllBytes($lnkPath, $bytes)
-        }
-        [void](Show-Message 'Die Verknüpfung "Software-Center" wurde auf dem Desktop und im Startmenü angelegt.')
+        foreach ($dir in $script:UserShortcutDirs) { New-AppShortcut (Join-Path $dir $script:LinkName) $ScriptPath $iconPath }
+        [void](Show-Message ((T 'Die Verknüpfung „{0}“ wurde auf dem Desktop und im Startmenü angelegt.') -f $AppName))
     } catch {
-        [void](Show-Message ('Die Verknüpfung konnte nicht angelegt werden:' + "`n`n" + $_.Exception.Message) -Icon Error)
+        [void](Show-Message ((T 'Die Verknüpfung konnte nicht angelegt werden:') + "`n`n" + $_.Exception.Message) -Icon Error)
     }
     return
 }
@@ -157,18 +922,37 @@ if ($CreateShortcut) {
 #region Elevation
 $principal = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
 if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+    $extra = ''
+    if ($Uninstall) { $extra += ' -Uninstall' }
+    # Sprache mitgeben: Bei der Abfrage kann sich ein anderes (Administrator-)Konto anmelden, mit eigenen Einstellungen
+    $extra += ' -Language ' + $script:Lang
     try {
         if ($ShowConsole) {
-            Start-Process -FilePath $PsExe -Verb RunAs -ArgumentList "-NoProfile -ExecutionPolicy Bypass -STA -NoExit -File `"$ScriptPath`" -ShowConsole" | Out-Null
+            Start-Process -FilePath $PsExe -Verb RunAs -ArgumentList "-NoProfile -ExecutionPolicy Bypass -STA -NoExit -File `"$ScriptPath`" -ShowConsole$extra" | Out-Null
         } else {
-            Start-Process -FilePath $PsExe -Verb RunAs -WindowStyle Hidden -ArgumentList "-NoProfile -ExecutionPolicy Bypass -STA -WindowStyle Hidden -File `"$ScriptPath`"" | Out-Null
+            Start-Process -FilePath $PsExe -Verb RunAs -WindowStyle Hidden -ArgumentList "-NoProfile -ExecutionPolicy Bypass -STA -WindowStyle Hidden -File `"$ScriptPath`"$extra" | Out-Null
         }
     } catch {
-        [void](Show-Message ('Das Software-Center benötigt Administratorrechte.' + "`n" + 'Bitte die Abfrage der Benutzerkontensteuerung mit "Ja" bestätigen.') -Icon Warning)
+        [void](Show-Message ((T 'Das Software-Center benötigt Administratorrechte.') + "`n" + (T 'Bitte die Abfrage der Benutzerkontensteuerung mit „Ja“ bestätigen.')) -Icon Warning)
     }
     return
 }
 #endregion Elevation
+
+#region ---------- Deinstallation (Aufruf aus Windows-Einstellungen → Apps) ----------
+if ($Uninstall) {
+    if ((Show-Message (Get-UninstallQuestion) -Buttons YesNo -Icon Question) -ne 'Yes') { return }
+    $removeAuto = $false
+    if (Test-AutoTaskExists) { $removeAuto = ((Show-Message (Get-RemoveAutoQuestion) -Buttons YesNo -Icon Question) -eq 'Yes') }
+    try {
+        Uninstall-SoftwareCenter $removeAuto
+        [void](Show-Message (T 'Das Software-Center wurde von diesem Computer entfernt.'))
+    } catch {
+        [void](Show-Message ((T 'Das Software-Center konnte nicht vollständig entfernt werden:') + "`n`n" + $_.Exception.Message) -Icon Error)
+    }
+    return
+}
+#endregion
 
 try {
 
@@ -188,6 +972,26 @@ using System.Threading;
 
 namespace ChocoGui
 {
+    // Übersetzung der Oberfläche (dieselbe Tabelle wie T in PowerShell; Map = null bedeutet Deutsch)
+    public static class Loc
+    {
+        public static IDictionary<string, string> Map;
+        public static CultureInfo Culture = new CultureInfo("de-DE");
+        public static string T(string s)
+        {
+            IDictionary<string, string> m = Map;
+            if (m == null || string.IsNullOrEmpty(s)) return s;
+            string r;
+            if (m.TryGetValue(s, out r)) return r;
+            if (s.IndexOf('\n') < 0) return s;
+            string[] lines = s.Split('\n');
+            for (int i = 0; i < lines.Length; i++)
+                if (lines[i].Length > 0 && m.TryGetValue(lines[i], out r)) lines[i] = r;
+            return string.Join("\n", lines);
+        }
+        public static string F(string format, params object[] args) { return string.Format(Culture, T(format), args); }
+    }
+
     public static class Native
     {
         [DllImport("kernel32.dll")]
@@ -239,7 +1043,7 @@ namespace ChocoGui
         private int _exitCode = -1;
         private bool _exitRead;
 
-        public string ErrorPrefix = "FEHLER: ";
+        public string ErrorPrefix = Loc.T("FEHLER:") + " ";
         public DateTime StartTime { get; private set; }
         public int Pid { get; private set; }
         public bool Killed { get; private set; }
@@ -575,11 +1379,11 @@ namespace ChocoGui
         {
             get
             {
-                if (_lastAction == "install") return "Installation";
-                if (_lastAction == "update") return "Update";
-                if (_lastAction == "uninstall") return "Deinstallation";
-                if (_lastAction == "repair") return "Reparatur";
-                if (_lastAction == "adopt") return "Übernahme";
+                if (_lastAction == "install") return Loc.T("Installation");
+                if (_lastAction == "update") return Loc.T("Update");
+                if (_lastAction == "uninstall") return Loc.T("Deinstallation");
+                if (_lastAction == "repair") return Loc.T("Reparatur");
+                if (_lastAction == "adopt") return Loc.T("Übernahme");
                 return "";
             }
         }
@@ -588,8 +1392,12 @@ namespace ChocoGui
         public string StatusText
         {
             get { return _status; }
-            set { _status = value ?? ""; Raise("StatusText"); Raise("HasStatus"); Raise("ShowDescription"); Raise("ToolTipText"); }
+            set { _status = value ?? ""; _statusKind = ""; Raise("StatusText"); Raise("HasStatus"); Raise("ShowDescription"); Raise("ToolTipText"); }
         }
+        // Art eines Hinweises im Status (z. B. "broken", "foreign") – damit das Programm ihn wiedererkennt, egal in welcher Sprache
+        private string _statusKind = "";
+        public string StatusKind { get { return _statusKind; } }
+        public void SetStatus(string text, string kind) { StatusText = text; _statusKind = kind ?? ""; }
         public bool HasStatus { get { return _status.Length > 0; } }
         public bool ShowDescription { get { return _status.Length == 0; } }
 
@@ -698,12 +1506,12 @@ namespace ChocoGui
         {
             get
             {
-                if (IsSevereFlag) return "Virenscan auffällig";
-                if (ApprovalLevel == 1) return "Ausnahme";
-                if (string.Equals(_approval, "Rejected", StringComparison.OrdinalIgnoreCase)) return "Abgelehnt";
-                if (string.Equals(_approval, "Submitted", StringComparison.OrdinalIgnoreCase)) return "Noch nicht geprüft";
-                if (string.Equals(_approval, "NotFound", StringComparison.OrdinalIgnoreCase)) return "Nicht im Katalog";
-                return "Nicht freigegeben";
+                if (IsSevereFlag) return Loc.T("Virenscan auffällig");
+                if (ApprovalLevel == 1) return Loc.T("Ausnahme");
+                if (string.Equals(_approval, "Rejected", StringComparison.OrdinalIgnoreCase)) return Loc.T("Abgelehnt");
+                if (string.Equals(_approval, "Submitted", StringComparison.OrdinalIgnoreCase)) return Loc.T("Noch nicht geprüft");
+                if (string.Equals(_approval, "NotFound", StringComparison.OrdinalIgnoreCase)) return Loc.T("Nicht im Katalog");
+                return Loc.T("Nicht freigegeben");
             }
         }
         public string ApprovalTip
@@ -711,14 +1519,14 @@ namespace ChocoGui
             get
             {
                 if (IsSevereFlag)
-                    return "Der Virenscan von Chocolatey (VirusTotal) meldet bei diesem Paket einen ernsten Befund (Stufe „" + _flag + "“) – nicht nur einzelne Fehlalarme. Nur installieren, wenn Sie der Quelle sicher vertrauen.";
+                    return Loc.F("Der Virenscan von Chocolatey (VirusTotal) meldet bei diesem Paket einen ernsten Befund (Stufe „{0}“) – nicht nur einzelne Fehlalarme. Nur installieren, wenn Sie der Quelle sicher vertrauen.", _flag);
                 if (string.Equals(_approval, "NotFound", StringComparison.OrdinalIgnoreCase))
-                    return "Dieses Paket wurde im Chocolatey-Katalog nicht gefunden (z. B. zurückgezogen oder aus einer anderen Quelle). Ob es von den Moderatoren freigegeben ist, lässt sich nicht prüfen.";
+                    return Loc.T("Dieses Paket wurde im Chocolatey-Katalog nicht gefunden (z. B. zurückgezogen oder aus einer anderen Quelle). Ob es von den Moderatoren freigegeben ist, lässt sich nicht prüfen.");
                 if (ApprovalLevel == 1)
-                    return "Dieses Paket ist von der automatischen Prüfung ausgenommen (Status „Exempted“). Die Chocolatey-Moderatoren haben es zugelassen, aber nicht alle Tests konnten laufen. In der Regel unbedenklich.";
-                return "Dieses Paket ist nicht von den Chocolatey-Moderatoren freigegeben (Status „" + (_approval.Length > 0 ? _approval : "unbekannt") + "“). " +
-                       "Freigegebene Pakete werden von Menschen und automatischen Tests geprüft: Download von der Herstellerseite, Prüfsummen, Virenscan. " +
-                       "Ohne Freigabe kann das Paket fehlerhaft sein oder im schlimmsten Fall Schadsoftware enthalten. Nur installieren, wenn Sie der Quelle vertrauen.";
+                    return Loc.T("Dieses Paket ist von der automatischen Prüfung ausgenommen (Status „Exempted“). Die Chocolatey-Moderatoren haben es zugelassen, aber nicht alle Tests konnten laufen. In der Regel unbedenklich.");
+                return Loc.F("Dieses Paket ist nicht von den Chocolatey-Moderatoren freigegeben (Status „{0}“).", _approval.Length > 0 ? _approval : Loc.T("unbekannt")) + " " +
+                       Loc.T("Freigegebene Pakete werden von Menschen und automatischen Tests geprüft: Download von der Herstellerseite, Prüfsummen, Virenscan.") + " " +
+                       Loc.T("Ohne Freigabe kann das Paket fehlerhaft sein oder im schlimmsten Fall Schadsoftware enthalten. Nur installieren, wenn Sie der Quelle vertrauen.");
             }
         }
         public string ApprovalColor { get { return ApprovalLevel == 1 ? "#8A5300" : "#B3261E"; } }
@@ -737,11 +1545,11 @@ namespace ChocoGui
             get
             {
                 if (!_foreign) return "";
-                string v = string.IsNullOrEmpty(ForeignVersion) ? "" : " " + ForeignVersion;
-                if (ForeignMode == "register") return "Version" + v + " vorhanden (ohne Software-Center) – wird ohne Neuinstallation übernommen";
-                if (ForeignMode == "user") return "Version" + v + " nur für einen Benutzer installiert – wird für alle neu installiert";
-                if (ForeignMode == "same") return "Version" + v + " vorhanden (ohne Software-Center) – wird übernommen";
-                return "Version" + v + " vorhanden (ohne Software-Center) – wird übernommen und aktualisiert";
+                string v = string.IsNullOrEmpty(ForeignVersion) ? "?" : ForeignVersion;
+                if (ForeignMode == "register") return Loc.F("Version {0} vorhanden (ohne Software-Center) – wird ohne Neuinstallation übernommen", v);
+                if (ForeignMode == "user") return Loc.F("Version {0} nur für einen Benutzer installiert – wird für alle neu installiert", v);
+                if (ForeignMode == "same") return Loc.F("Version {0} vorhanden (ohne Software-Center) – wird übernommen", v);
+                return Loc.F("Version {0} vorhanden (ohne Software-Center) – wird übernommen und aktualisiert", v);
             }
         }
         public void RaiseForeign() { Raise("ForeignHint"); Raise("SubLine"); Raise("ToolTipText"); RaiseState(); }
@@ -756,22 +1564,22 @@ namespace ChocoGui
         {
             get
             {
-                if (HasUpdate) return "Version " + _installed + "  →  " + _available;
-                if (IsInstalled && _pinned) return "Version " + _installed + "  ·  keine Updates";
-                if (IsInstalled) return "Version " + _installed;
-                if (_foreign) return "Version " + (string.IsNullOrEmpty(ForeignVersion) ? "?" : ForeignVersion) + "  ·  ohne Software-Center";
-                string s = string.IsNullOrEmpty(_latest) ? "" : "Version " + _latest;
+                string ver = Loc.T("Version") + " ";
+                if (HasUpdate) return ver + _installed + "  →  " + _available;
+                if (IsInstalled && _pinned) return ver + _installed + "  ·  " + Loc.T("keine Updates");
+                if (IsInstalled) return ver + _installed;
+                if (_foreign) return ver + (string.IsNullOrEmpty(ForeignVersion) ? "?" : ForeignVersion) + "  ·  " + Loc.T("ohne Software-Center");
+                string s = string.IsNullOrEmpty(_latest) ? "" : ver + _latest;
                 if (_downloads > 0) s += (s.Length > 0 ? "  ·  " : "") + FormatDownloads(_downloads);
                 return s.Length > 0 ? s : _id;
             }
         }
 
-        private static string FormatDownloads(long d)
+        public static string FormatDownloads(long d)
         {
-            CultureInfo de = new CultureInfo("de-DE");
-            if (d >= 1000000) return (d / 1000000.0).ToString("0.#", de) + " Mio. Downloads";
-            if (d >= 1000) return (d / 1000.0).ToString("0", de) + " Tsd. Downloads";
-            return d.ToString(de) + " Downloads";
+            if (d >= 1000000) return Loc.F("{0} Mio. Downloads", (d / 1000000.0).ToString("0.#", Loc.Culture));
+            if (d >= 1000) return Loc.F("{0} Tsd. Downloads", (d / 1000.0).ToString("0", Loc.Culture));
+            return Loc.F("{0} Downloads", d.ToString("N0", Loc.Culture));
         }
 
         public string Initial
@@ -793,19 +1601,19 @@ namespace ChocoGui
         {
             get
             {
-                string t = Title + "\nPaket-ID: " + _id;
+                string t = Title + "\n" + Loc.F("Paket-ID: {0}", _id);
                 if (HasDescription) t += "\n\n" + _description;
                 if (ApprovalLevel > 0) t += "\n\n⚠ " + ApprovalText + ": " + ApprovalTip;
                 else if (HasScanNote)
-                    t += "\n\nVirenscan: Einzelne Scanner (VirusTotal) melden einen Treffer. Die Chocolatey-Moderatoren haben das bei der Freigabe geprüft – ein typischer Fehlalarm, z. B. bei Packprogrammen oder Download-Werkzeugen.";
-                if (_foreign) t += "\n\n" + ForeignHint + (string.IsNullOrEmpty(ForeignName) ? "" : "\nGefunden: " + ForeignName);
+                    t += "\n\n" + Loc.T("Virenscan: Einzelne Scanner (VirusTotal) melden einen Treffer. Die Chocolatey-Moderatoren haben das bei der Freigabe geprüft – ein typischer Fehlalarm, z. B. bei Packprogrammen oder Download-Werkzeugen.");
+                if (_foreign) t += "\n\n" + ForeignHint + (string.IsNullOrEmpty(ForeignName) ? "" : "\n" + Loc.F("Gefunden: {0}", ForeignName));
                 if (_pinned && IsInstalled)
-                    t += "\n\nVon Updates ausgenommen" + (string.IsNullOrEmpty(_available) ? "." : " (verfügbar wäre Version " + _available + ").");
+                    t += "\n\n" + (string.IsNullOrEmpty(_available) ? Loc.T("Von Updates ausgenommen.") : Loc.F("Von Updates ausgenommen (verfügbar wäre Version {0}).", _available));
                 if (_broken)
-                    t += "\n\nInstallation beschädigt: Windows Installer meldet fehlende Dateien" +
-                         (string.IsNullOrEmpty(BrokenFiles) ? "" : " (" + BrokenFiles + ")") +
-                         ". „Reparieren“ lädt das Programm neu herunter und schreibt alle Dateien neu – Einstellungen bleiben erhalten.";
-                if (!string.IsNullOrEmpty(_status)) t += "\n\nStatus: " + _status;
+                    t += "\n\n" + (string.IsNullOrEmpty(BrokenFiles) ? Loc.T("Installation beschädigt: Windows Installer meldet fehlende Dateien.")
+                                                                      : Loc.F("Installation beschädigt: Windows Installer meldet fehlende Dateien ({0}).", BrokenFiles)) +
+                         " " + Loc.T("„Reparieren“ lädt das Programm neu herunter und schreibt alle Dateien neu – Einstellungen bleiben erhalten.");
+                if (!string.IsNullOrEmpty(_status)) t += "\n\n" + Loc.F("Status: {0}", _status);
                 return t;
             }
         }
@@ -813,6 +1621,8 @@ namespace ChocoGui
 }
 '@
 if (-not ('ChocoGui.PkgItem' -as [type])) { Add-Type -TypeDefinition $CSharp -Language CSharp }
+[ChocoGui.Loc]::Map = $LocMap
+[ChocoGui.Loc]::Culture = $script:Culture
 #endregion
 
 if (-not $ShowConsole) {
@@ -1276,7 +2086,7 @@ function Invoke-Proc {
     param([string]$File, [string]$Arguments, [hashtable]$EnvVars, [switch]$Stream, [int]$TimeoutSec = 0)
     $runner = New-Object ChocoGui.ProcRunner
     if (-not $runner.Start($File, $Arguments, $EnvVars)) {
-        if ($Log) { $Log.Enqueue("FEHLER: $File konnte nicht gestartet werden: $($runner.StartError)") }
+        if ($Log) { $Log.Enqueue(((T 'FEHLER: {0} konnte nicht gestartet werden: {1}') -f $File, $runner.StartError)) }
         return [pscustomobject]@{ ExitCode = -1; Lines = @(); Error = $runner.StartError }
     }
     $prefix = $runner.ErrorPrefix
@@ -1292,7 +2102,7 @@ function Invoke-Proc {
         }
         if ($finished) { break }
         if ($TimeoutSec -gt 0 -and $runner.SecondsRunning -gt $TimeoutSec) {
-            if ($Log) { $Log.Enqueue("FEHLER: Zeitüberschreitung nach $TimeoutSec Sekunden – der Vorgang wird beendet.") }
+            if ($Log) { $Log.Enqueue(((T 'FEHLER: Zeitüberschreitung nach {0} Sekunden – der Vorgang wird beendet.') -f $TimeoutSec)) }
             $runner.Kill()
             $timedOut = $true
             $TimeoutSec = 0
@@ -1355,6 +2165,56 @@ switch ($Kind) {
         return [pscustomobject]@{ Items = $res.ToArray() }
     }
 
+    'details' {
+        # „Details des Paketes ansehen“: alle Angaben aus dem Chocolatey-Katalog – offline oder nicht im Katalog
+        # aus dem installierten Paket (.nuspec). Feldnamen wie im Katalog (ProjectUrl, ReleaseNotes, Tags …).
+        $d = [ordered]@{ Source = ''; Error = ''; Fields = @{}; Authors = '' }
+        try {
+            $q = [Uri]::EscapeDataString(([string]$P.Id).ToLowerInvariant().Replace("'", "''"))
+            $text = Get-Url "https://community.chocolatey.org/api/v2/Packages()?`$filter=IsLatestVersion%20and%20tolower(Id)%20eq%20'$q'" 20000
+            $xml = New-Object System.Xml.XmlDocument
+            $xml.LoadXml($text)
+            $ns = New-Object System.Xml.XmlNamespaceManager($xml.NameTable)
+            $ns.AddNamespace('a', 'http://www.w3.org/2005/Atom')
+            $ns.AddNamespace('m', 'http://schemas.microsoft.com/ado/2007/08/dataservices/metadata')
+            $e = $xml.SelectSingleNode('/a:feed/a:entry', $ns)
+            if ($e) {
+                $d.Source = 'catalog'
+                $pr = $e.SelectSingleNode('m:properties', $ns)
+                if ($pr) { foreach ($n in $pr.ChildNodes) { $d.Fields[$n.LocalName] = $n.InnerText } }
+                $t = $e.SelectSingleNode('a:title', $ns); if ($t) { $d.Fields['Id'] = $t.InnerText }
+                $s = $e.SelectSingleNode('a:summary', $ns); if ($s -and $s.InnerText.Trim()) { $d.Fields['Summary'] = $s.InnerText.Trim() }
+                $d.Authors = (@($e.SelectNodes('a:author/a:name', $ns) | ForEach-Object { $_.InnerText }) -join ', ')
+            }
+        } catch {
+            $d.Error = $_.Exception.Message
+            if ($_.Exception.InnerException) { $d.Error = $_.Exception.InnerException.Message }
+        }
+        if (-not $d.Source -and $P.Root) {
+            $n = Join-Path $P.Root ('lib\' + $P.Id + '\' + $P.Id + '.nuspec')
+            if (Test-Path -LiteralPath $n) {
+                try {
+                    $x = New-Object System.Xml.XmlDocument
+                    $x.Load($n)
+                    $meta = $x.SelectSingleNode("//*[local-name()='metadata']")
+                    if ($meta) {
+                        $d.Source = 'local'
+                        foreach ($c in $meta.ChildNodes) {
+                            if ($c.NodeType -ne 'Element') { continue }
+                            if ($c.LocalName -eq 'dependencies') {
+                                $d.Fields['Dependencies'] = (@($c.SelectNodes(".//*[local-name()='dependency']") | ForEach-Object { $_.GetAttribute('id') + ':' + $_.GetAttribute('version') }) -join '|')
+                            } else {
+                                $d.Fields[$c.LocalName.Substring(0, 1).ToUpperInvariant() + $c.LocalName.Substring(1)] = $c.InnerText
+                            }
+                        }
+                        $d.Authors = [string]$d.Fields['Authors']
+                    }
+                } catch { }
+            }
+        }
+        return [pscustomobject]$d
+    }
+
     'foreign' {
         # Programme in "Apps & Features", die NICHT über Chocolatey installiert wurden (für den Umstieg)
         $managed = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
@@ -1374,7 +2234,7 @@ switch ($Kind) {
                 try {
                     $v = Get-ItemProperty -LiteralPath $k.PSPath -ErrorAction Stop
                     if (-not $v.DisplayName -or $v.SystemComponent -eq 1 -or $v.ParentKeyName -or $v.ReleaseType) { continue }
-                    if ($managed.Contains($k.PSChildName)) { continue }
+                    if ($managed.Contains($k.PSChildName) -or $k.PSChildName -eq 'SoftwareCenter-Chocolatey') { continue }
                     $res.Add([pscustomobject]@{ Name = [string]$v.DisplayName; Version = [string]$v.DisplayVersion; Publisher = [string]$v.Publisher; Key = $k.PSChildName; Scope = $r[1] })
                 } catch { }
             }
@@ -1385,13 +2245,13 @@ switch ($Kind) {
     'cleanup' {
         $cleaner = Find-Cleaner -Root $P.Root
         if (-not $cleaner) {
-            $Log.Enqueue('choco-cleaner ist noch nicht installiert und wird jetzt eingerichtet ...')
+            $Log.Enqueue((T 'choco-cleaner ist noch nicht installiert und wird jetzt eingerichtet …'))
             [void](Invoke-Proc -File $P.File -Arguments 'install choco-cleaner -y --no-progress' -Stream -TimeoutSec 900)
             $cleaner = Find-Cleaner -Root $P.Root
         }
         if (-not $cleaner) {
-            $Log.Enqueue('FEHLER: choco-cleaner wurde nicht gefunden – Aufräumen übersprungen.')
-            return [pscustomobject]@{ ExitCode = -1; Lines = @(); Error = 'choco-cleaner nicht gefunden' }
+            $Log.Enqueue((T 'FEHLER: choco-cleaner wurde nicht gefunden – Aufräumen übersprungen.'))
+            return [pscustomobject]@{ ExitCode = -1; Lines = @(); Error = (T 'choco-cleaner nicht gefunden') }
         }
         $envVars = @{}
         $parent = Split-Path -Parent $cleaner
@@ -1485,7 +2345,7 @@ switch ($Kind) {
     }
 }
 '@
-$WorkerScript = 'param([string]$Kind, [hashtable]$P, $Log)' + "`r`n" + $SharedCode + "`r`n" + $WorkerBody
+$WorkerScript = 'param([string]$Kind, [hashtable]$P, $Log, $LocMap)' + "`r`n" + $LocCode + "`r`n" + $SharedCode + "`r`n" + $WorkerBody
 #endregion
 
 #region ---------- Skript für automatische Updates (wird nach "Programme\SoftwareCenter" geschrieben) ----------
@@ -1514,7 +2374,7 @@ function Invoke-Logged([string]$Exe, [string]$Arguments, [int]$TimeoutSec, [swit
     $p = Start-Process -FilePath $Exe -ArgumentList $Arguments -RedirectStandardOutput $out -RedirectStandardError $err -NoNewWindow -PassThru
     $null = $p.Handle
     if (-not $p.WaitForExit($TimeoutSec * 1000)) {
-        Write-AutoLog "Zeitüberschreitung nach $TimeoutSec Sekunden – der Vorgang wird beendet."
+        Write-AutoLog ((T 'Zeitüberschreitung nach {0} Sekunden – der Vorgang wird beendet.') -f $TimeoutSec)
         & (Join-Path $env:SystemRoot 'System32\taskkill.exe') /PID $p.Id /T /F | Out-Null
         [void]$p.WaitForExit(10000)
     }
@@ -1553,7 +2413,7 @@ $status = [ordered]@{
     aktualisiert = @(); repariert = @(); fehlgeschlagen = @(); uebersprungen = @(); version = $AutoVersion
 }
 Save-AutoStatus $status
-Write-AutoLog "==== Automatische Updates gestartet (Software-Center $AutoVersion) ===="
+Write-AutoLog ((T '==== Automatische Updates gestartet (Software-Center {0}) ====') -f $AutoVersion)
 try {
     if (-not $ChocoExe) {
         foreach ($r in @([Environment]::GetEnvironmentVariable('ChocolateyInstall', 'Machine'), (Join-Path $env:ProgramData 'chocolatey'))) {
@@ -1562,7 +2422,7 @@ try {
             if ($ChocoExe) { break }
         }
     }
-    if (-not $ChocoExe) { throw 'Chocolatey wurde nicht gefunden.' }
+    if (-not $ChocoExe) { throw (T 'Chocolatey wurde nicht gefunden.') }
     $root = Split-Path -Parent $ChocoExe
     if ((Split-Path -Leaf $root) -eq 'bin') { $root = Split-Path -Parent $root }
 
@@ -1579,10 +2439,10 @@ try {
     $r2 = Invoke-Logged $ChocoExe 'list -r' 300 -NoLog
     $installed = @(foreach ($l in $r2.Lines) { if ($l -match '^([^|\s]+)\|') { $matches[1] } })
     $brokenInfo = @(Get-BrokenMsiPackages $root $installed (Read-MsiKnown $DataDir) | Where-Object { $_.Broken })
-    foreach ($b in $brokenInfo) { Write-AutoLog ('Beschädigte Installation erkannt: {0} – fehlende Dateien: {1}' -f $b.Id, ((@($b.Files) | Select-Object -First 5) -join ', ')) }
+    foreach ($b in $brokenInfo) { Write-AutoLog ((T 'Beschädigte Installation erkannt: {0} – fehlende Dateien: {1}') -f $b.Id, ((@($b.Files) | Select-Object -First 5) -join ', ')) }
     $broken = @($brokenInfo | ForEach-Object { $_.Id })
     $repair = @($broken | Where-Object { -not ($ids -contains $_) })
-    if ($ids.Count -eq 0 -and $repair.Count -eq 0) { $status.ergebnis = 'Alle Programme sind aktuell.'; return }
+    if ($ids.Count -eq 0 -and $repair.Count -eq 0) { $status.ergebnis = (T 'Alle Programme sind aktuell.'); return }
 
     # Geöffnete Programme überspringen – sie kommen beim nächsten Mal dran (Systemkomponenten immer bearbeiten)
     $cand = @(@($ids) + $repair)
@@ -1594,8 +2454,8 @@ try {
             if (($x -ieq $base -or $x -ieq "$base.install" -or $x -ieq "$base.portable") -and -not $skip.Contains($x)) { $skip[$x] = $pr.Name }
         }
     }
-    $status.uebersprungen = @(foreach ($k in $skip.Keys) { "$k (geöffnet: $($skip[$k]))" })
-    foreach ($s in $status.uebersprungen) { Write-AutoLog "Übersprungen: $s" }
+    $status.uebersprungen = @(foreach ($k in $skip.Keys) { (T '{0} (geöffnet: {1})') -f $k, $skip[$k] })
+    foreach ($s in $status.uebersprungen) { Write-AutoLog ((T 'Übersprungen: {0}') -f $s) }
     $todo = @($ids | Where-Object { -not $skip.Contains($_) })
     $todoRepair = @($repair | Where-Object { -not $skip.Contains($_) })
 
@@ -1608,16 +2468,16 @@ try {
     $todo = @(foreach ($id in $todo) {
         $info = $null
         try { $info = Get-CatalogInfo $id } catch { }
-        if (Test-Approved $info) { $id } else { $blocked += "$id (nicht freigegeben: $($info.Status) $($info.Scan))".Trim() }
+        if (Test-Approved $info) { $id } else { $blocked += ((T '{0} (nicht freigegeben: {1})') -f $id, ("$($info.Status) $($info.Scan)").Trim()) }
     })
-    foreach ($b in $blocked) { Write-AutoLog "Übersprungen: $b" }
+    foreach ($b in $blocked) { Write-AutoLog ((T 'Übersprungen: {0}') -f $b) }
     $status.uebersprungen = @($status.uebersprungen) + $blocked
-    if ($selfIds.Count -eq 0 -and $todo.Count -eq 0 -and $todoRepair.Count -eq 0) { $status.ergebnis = 'Nichts erledigt – die betroffenen Programme waren geöffnet oder nicht freigegeben.'; return }
+    if ($selfIds.Count -eq 0 -and $todo.Count -eq 0 -and $todoRepair.Count -eq 0) { $status.ergebnis = (T 'Nichts erledigt – die betroffenen Programme waren geöffnet oder nicht freigegeben.'); return }
 
     $ok = @(); $bad = @(); $rep = @()
     foreach ($batch in @(, $selfIds) + @(, $todo)) {
         if (@($batch).Count -eq 0) { continue }
-        Write-AutoLog ('Aktualisiere: ' + ($batch -join ', '))
+        Write-AutoLog ((T 'Aktualisiere: {0}') -f ($batch -join ', '))
         $r = Invoke-Logged $ChocoExe ('upgrade ' + (($batch | ForEach-Object { '"' + $_ + '"' }) -join ' ') + ' -y --no-progress') 10800
         foreach ($l in $r.Lines) {
             if ($l -match '(?i)The upgrade of (\S+) was successful') { $ok += $matches[1] }
@@ -1626,7 +2486,7 @@ try {
     }
     foreach ($id in $todoRepair) {
         # Erzwungene Neuinstallation; REINSTALL=ALL REINSTALLMODE=vamus schreibt bei MSI alle Dateien neu
-        Write-AutoLog "Repariere: $id"
+        Write-AutoLog ((T 'Repariere: {0}') -f $id)
         $rr = Invoke-Logged $ChocoExe ('install "' + $id + '" -y --force --no-progress' + (Get-ExtraArgs $id 'REINSTALL=ALL REINSTALLMODE=vamus')) 7200
         if ($rr.ExitCode -in 0, 1641, 3010) {
             $rep += $id
@@ -1634,9 +2494,9 @@ try {
             $after = @(Get-BrokenMsiPackages $root @($id) (Read-MsiKnown $DataDir) | Where-Object { $_.Broken })
             foreach ($a in $after) {
                 Add-MsiKnown $DataDir $a.Id $a.Components
-                Write-AutoLog ('Nach der Reparatur fehlen bei {0} weiterhin: {1} – das Installationsprogramm entfernt diese Dateien offenbar selbst. Sie gelten künftig nicht mehr als Schaden.' -f $a.Id, (@($a.Files) -join ', '))
+                Write-AutoLog ((T 'Nach der Reparatur fehlen bei {0} weiterhin: {1} – das Installationsprogramm entfernt diese Dateien offenbar selbst. Sie gelten künftig nicht mehr als Schaden.') -f $a.Id, (@($a.Files) -join ', '))
             }
-        } else { $bad += "$id (Reparatur, Code $($rr.ExitCode))" }
+        } else { $bad += ((T '{0} (Reparatur, Code {1})') -f $id, $rr.ExitCode) }
     }
     $status.aktualisiert = $ok
     $status.repariert = $rep
@@ -1644,23 +2504,23 @@ try {
     if ($ok.Count -gt 0 -or $rep.Count -gt 0) {
         $cleaner = Find-Cleaner $root
         if ($cleaner) {
-            Write-AutoLog 'Aufräumen mit choco-cleaner …'
+            Write-AutoLog (T 'Aufräumen mit choco-cleaner …')
             [void](Invoke-Logged $psExe ('-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + $cleaner + '"') 900)
         }
     }
-    $parts = @("$($ok.Count) aktualisiert")
-    if ($rep.Count -gt 0)  { $parts += "$($rep.Count) repariert" }
-    if ($bad.Count -gt 0)  { $parts += "$($bad.Count) fehlgeschlagen" }
-    if (@($status.uebersprungen).Count -gt 0) { $parts += "$(@($status.uebersprungen).Count) übersprungen" }
+    $parts = @((T '{0} aktualisiert') -f $ok.Count)
+    if ($rep.Count -gt 0)  { $parts += (T '{0} repariert') -f $rep.Count }
+    if ($bad.Count -gt 0)  { $parts += (T '{0} fehlgeschlagen') -f $bad.Count }
+    if (@($status.uebersprungen).Count -gt 0) { $parts += (T '{0} übersprungen') -f @($status.uebersprungen).Count }
     $status.ergebnis = ($parts -join ', ') + '.'
 } catch {
-    $status.ergebnis = 'Fehler: ' + $_.Exception.Message
+    $status.ergebnis = (T 'Fehler: {0}') -f $_.Exception.Message
     Write-AutoLog $status.ergebnis
 } finally {
     $status.laeuft = $false
     $status.ende = (Get-Date).ToString('s')
     Save-AutoStatus $status
-    Write-AutoLog ('==== Automatische Updates beendet: ' + $status.ergebnis + ' ====')
+    Write-AutoLog ((T '==== Automatische Updates beendet: {0} ====') -f $status.ergebnis)
 }
 '@
 
@@ -1670,15 +2530,31 @@ function Get-AutoUpdateScriptText {
     $params = (@($script:RecList) | Where-Object { $_.PackageParams -or $_.InstallArgs } | ForEach-Object {
         "'{0}' = @('{1}', '{2}')" -f $_.Key.Replace("'", "''"), ([string]$_.PackageParams).Replace("'", "''"), ([string]$_.InstallArgs).Replace("'", "''")
     }) -join '; '
+    # Protokoll in der Sprache der Oberfläche: nur die Übersetzungen, die dieses Skript braucht
+    $loc = '$LocMap = $null'
+    if ($LocMap) {
+        $q = { param($s) "'" + ($s -replace "['‘’‚‛]", '$0$0') + "'" }
+        $lines = @('$LocMap = New-Object ''System.Collections.Generic.Dictionary[string,string]'' ([StringComparer]::Ordinal)')
+        $seen = @{}
+        foreach ($m in [regex]::Matches($SharedCode + "`n" + $AutoUpdateBody, "\(T '((?:[^'‘’‚‛]|'')*)'\)")) {
+            $k = $m.Groups[1].Value.Replace("''", "'")
+            $v = $null
+            if ($seen.ContainsKey($k) -or -not $LocMap.TryGetValue($k, [ref]$v)) { continue }
+            $seen[$k] = $true
+            $lines += '$LocMap[' + (& $q $k) + '] = ' + (& $q $v)
+        }
+        $loc = $lines -join "`r`n"
+    }
     $head = @(
-        "# Automatische Updates für Chocolatey – erzeugt vom Software-Center $AppVersion ($AppCopyright, $AppLicense).",
-        '# Wird von der Aufgabenplanung als SYSTEM ausgeführt. Bitte nicht von Hand ändern – das Software-Center überschreibt die Datei.',
+        ('# ' + ((T 'Automatische Updates für Chocolatey – erzeugt vom Software-Center {0} ({1}, {2}).') -f $AppVersion, $AppCopyright, $AppLicense)),
+        ('# ' + (T 'Wird von der Aufgabenplanung als SYSTEM ausgeführt. Bitte nicht von Hand ändern – das Software-Center überschreibt die Datei.')),
         'param([string]$ChocoExe = '''', [string]$DataDir = '''')',
         "`$AutoVersion = '$AppVersion'",
         "`$ExtraSystem = @($extra)",
-        "`$PkgParams = @{$params}"
+        "`$PkgParams = @{$params}",
+        $loc
     ) -join "`r`n"
-    return ($head + "`r`n" + $SharedCode + "`r`n" + $AutoUpdateBody)
+    return ($head + "`r`n" + $LocCode + "`r`n" + $SharedCode + "`r`n" + $AutoUpdateBody)
 }
 #endregion
 
@@ -2181,7 +3057,10 @@ $Xaml = @'
         <Button Tag="repair" Style="{StaticResource IconPrimary}" ToolTip="Reparieren" Visibility="{Binding CanRepair, Converter={StaticResource B2V}}">
           <TextBlock Text="&#xE90F;" Style="{StaticResource Icon}" FontSize="13"/>
         </Button>
-        <Button Tag="more" Style="{StaticResource IconSubtle}" ToolTip="Weitere Aktionen" Margin="2,0,0,0" Visibility="{Binding ShowMore, Converter={StaticResource B2V}}">
+        <Button Tag="details" Style="{StaticResource IconSubtle}" ToolTip="Details des Paketes ansehen" Margin="2,0,0,0">
+          <TextBlock Text="&#xE946;" Style="{StaticResource Icon}" FontSize="13"/>
+        </Button>
+        <Button Tag="more" Style="{StaticResource IconSubtle}" ToolTip="Weitere Aktionen" Visibility="{Binding ShowMore, Converter={StaticResource B2V}}">
           <TextBlock Text="&#xE712;" Style="{StaticResource Icon}" FontSize="13"/>
         </Button>
         <CheckBox Style="{StaticResource CardCheck}" Margin="6,0,0,0" VerticalAlignment="Center" IsChecked="{Binding IsSelected}"
@@ -2274,10 +3153,16 @@ $Xaml = @'
                 <TextBlock Text="{Binding SubLine}" FontSize="12" Foreground="{StaticResource TextSecondary}" TextTrimming="CharacterEllipsis"/>
               </DockPanel>
             </StackPanel>
-            <CheckBox Grid.Column="2" Style="{StaticResource CardCheck}" VerticalAlignment="Top"
-                      IsChecked="{Binding IsSelected}"
-                      Visibility="{Binding CanSelect, Converter={StaticResource B2V}}"
-                      ToolTip="Auswählen, um mehrere Programme auf einmal zu installieren"/>
+            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Top">
+              <Button Tag="details" Style="{StaticResource IconSubtle}" Width="26" Height="26" MinHeight="26" Margin="0,-2,4,0"
+                      ToolTip="Details des Paketes ansehen">
+                <TextBlock Text="&#xE946;" Style="{StaticResource Icon}" FontSize="13"/>
+              </Button>
+              <CheckBox Style="{StaticResource CardCheck}" VerticalAlignment="Top"
+                        IsChecked="{Binding IsSelected}"
+                        Visibility="{Binding CanSelect, Converter={StaticResource B2V}}"
+                        ToolTip="Auswählen, um mehrere Programme auf einmal zu installieren"/>
+            </StackPanel>
           </Grid>
           <Grid Grid.Row="1" Height="36" Margin="0,10,0,0">
             <TextBlock Text="{Binding Description}" Foreground="#454545" TextWrapping="Wrap"
@@ -2367,8 +3252,12 @@ $Xaml = @'
                            Visibility="{Binding IsRunning, Converter={StaticResource B2V}}"/>
             </Grid>
           </StackPanel>
-          <ContentControl Grid.Column="4" Content="{Binding}" ContentTemplate="{StaticResource ActionButtons}" Focusable="False"
-                          HorizontalAlignment="Right" VerticalAlignment="Center"/>
+          <StackPanel Grid.Column="4" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+            <Button Tag="details" Style="{StaticResource SubtleButton}" Padding="9,6" Margin="0,0,2,0" ToolTip="Details des Paketes ansehen">
+              <TextBlock Text="&#xE946;" Style="{StaticResource Icon}" FontSize="14"/>
+            </Button>
+            <ContentControl Content="{Binding}" ContentTemplate="{StaticResource ActionButtons}" Focusable="False" VerticalAlignment="Center"/>
+          </StackPanel>
         </Grid>
       </Border>
     </DataTemplate>
@@ -2706,7 +3595,30 @@ $Xaml = @'
               </Border>
               <Border Style="{StaticResource Panel}">
                 <StackPanel>
+                  <TextBlock Text="Software-Center auf diesem Computer" FontSize="16" FontWeight="SemiBold"/>
+                  <TextBlock TextWrapping="Wrap" Foreground="{StaticResource TextSecondary}" Margin="0,4,0,0"
+                             Text="„Auf diesem Computer installieren“ kopiert das Software-Center in den Programme-Ordner, legt „Software-Center“ im Startmenü und auf dem Desktop für alle Benutzer an und trägt es unter Windows-Einstellungen → Apps ein. Dort oder hier lässt es sich wieder deinstallieren."/>
+                  <Border Height="1" Background="{StaticResource Stroke}" Margin="0,16,0,14"/>
+                  <TextBlock x:Name="InstallStateText" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                  <TextBlock x:Name="InstallPathText" Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap" Margin="0,3,0,0"/>
+                  <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                    <Button x:Name="BtnInstallApp" Style="{StaticResource PrimaryButton}" Content="Auf diesem Computer installieren"/>
+                    <Button x:Name="BtnStartInstalled" Style="{StaticResource SecondaryButton}" Content="Installierte Version starten" Margin="8,0,0,0"
+                            ToolTip="Startet das installierte Software-Center und schließt dieses Fenster"/>
+                    <Button x:Name="BtnUninstallApp" Style="{StaticResource SecondaryButton}" Content="Deinstallieren …" Margin="8,0,0,0"/>
+                  </StackPanel>
+                </StackPanel>
+              </Border>
+              <Border Style="{StaticResource Panel}">
+                <StackPanel>
                   <TextBlock Text="Anzeige" FontSize="16" FontWeight="SemiBold"/>
+                  <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
+                    <TextBlock Text="Sprache · Language" Width="150" VerticalAlignment="Center"/>
+                    <ComboBox x:Name="LangSelect" Width="160" Height="30" VerticalContentAlignment="Center">
+                      <ComboBoxItem Content="Deutsch"/>
+                      <ComboBoxItem Content="English"/>
+                    </ComboBox>
+                  </StackPanel>
                   <CheckBox x:Name="SetShowSystem" Style="{StaticResource Switch}" Margin="0,14,0,0" Content="Systemkomponenten anzeigen"/>
                   <TextBlock Margin="50,4,0,0" TextWrapping="Wrap" Foreground="{StaticResource TextSecondary}" FontSize="12"
                              Text="Windows-Updates (KB…), Laufzeitbibliotheken wie .NET, Visual C++ und WebView2, Chocolatey selbst sowie Hilfspakete (z. B. python315 zu Python 3). Standard: ausgeblendet – die Listen „Installiert“ und „Updates“ zeigen dann nur Programme für Benutzer."/>
@@ -2801,7 +3713,7 @@ $Xaml = @'
                 <DockPanel Margin="14,6,8,2">
                   <Button x:Name="BtnConClear" DockPanel.Dock="Right" Style="{StaticResource DarkButton}" Content="Leeren"/>
                   <TextBlock Text="PowerShell · Administrator" Foreground="#E0E0E0" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                  <TextBlock Text="  –  Ausgabe aller Vorgänge und eigener Befehle" Foreground="#8A8A8A" VerticalAlignment="Center"/>
+                  <TextBlock Text="–  Ausgabe aller Vorgänge und eigener Befehle" Foreground="#8A8A8A" VerticalAlignment="Center" Margin="10,0,0,0"/>
                 </DockPanel>
                 <TextBox x:Name="ConOut" Grid.Row="1" IsReadOnly="True" Background="#1E1E1E" Foreground="#D4D4D4" BorderThickness="0"
                          FontFamily="Cascadia Mono, Consolas" FontSize="12" Padding="12,0,12,6" TextWrapping="NoWrap"
@@ -2897,7 +3809,7 @@ if (Test-Path -LiteralPath $ConfigPath) {
     try { $Config = Get-Content -LiteralPath $ConfigPath -Raw -Encoding UTF8 | ConvertFrom-Json }
     catch { $ConfigError = $_.Exception.Message }
 } else {
-    $ConfigError = "Die Datei programme.json wurde nicht gefunden ($ConfigPath)."
+    $ConfigError = (T 'Die Datei programme.json wurde nicht gefunden ({0}).') -f $ConfigPath
 }
 
 $script:LogFile = $null
@@ -2922,15 +3834,13 @@ try {
 $script:DataDir        = $(if ($dataDir) { $dataDir } else { Join-Path $env:ProgramData 'SoftwareCenter' })
 $script:AutoConfigPath = Join-Path $script:DataDir 'autoupdate.json'
 $script:AutoStatusPath = Join-Path $script:DataDir 'autoupdate-status.json'
-$script:AutoScriptPath = Join-Path $env:ProgramFiles 'SoftwareCenter\AutoUpdate.ps1'
-$script:AutoTaskName   = 'Automatische Updates'
-$script:AutoTaskPath   = '\Software-Center\'
+$script:AutoScriptPath = Join-Path $script:InstallDir 'AutoUpdate.ps1'
 
 # Zusätzliche Systemkomponenten aus programme.json (Platzhalter * erlaubt)
 $script:ExtraSystem = @(@($Config.systemkomponenten) | Where-Object { $_ } | ForEach-Object { [string]$_ })
 
-# Persönliche Einstellungen (Kachel-/Listenansicht, Systemkomponenten anzeigen)
-$script:SettingsPath = Join-Path $env:LOCALAPPDATA 'SoftwareCenter\einstellungen.json'
+# Persönliche Einstellungen (Kachel-/Listenansicht, Systemkomponenten anzeigen, Sprache)
+$script:LangSetting = 'de'         # gespeicherte Sprache (gilt beim nächsten Start; -Language geht vor)
 $script:Layout = 'cards'
 $script:ShowSystem = $false
 $script:RepairNoAsk = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)   # "paket|version": nicht mehr nachfragen
@@ -2949,6 +3859,7 @@ try {
         if ($s.varianten) { foreach ($p in $s.varianten.PSObject.Properties) { $script:VariantChoice[$p.Name] = [string]$p.Value } }
         if ($s.umstiegAngeboten -eq $true) { $script:AdoptAsked = $true }
         if ($s.konsoleAnhalten -eq $true) { $script:ConHold = $true }
+        if ([string]$s.sprache -in 'de', 'en') { $script:LangSetting = [string]$s.sprache }
     }
 } catch { }
 #endregion
@@ -2968,7 +3879,7 @@ $script:CurrentView    = 'recommended'
 $script:Choco          = $null
 $script:ChocoRoot      = $null
 $script:ChocoMajor     = 2
-$script:IdleStatus     = 'Bereit'
+$script:IdleStatus     = (T 'Bereit')
 $script:Filters        = @{ recommended = ''; installed = ''; updates = '' }
 $script:SuppressFilter = $false
 $script:Deps           = @{}      # Paket -> Abhängigkeiten
@@ -3035,11 +3946,11 @@ $script:Protected = [System.Collections.Generic.HashSet[string]]::new([StringCom
 foreach ($p in (@('chocolatey', 'choco-cleaner') + @($Config.geschuetzt))) { if ($p) { [void]$script:Protected.Add([string]$p) } }
 
 $ActionTexts = @{
-    install   = @{ running = 'Wird installiert …';  done = 'Erfolgreich installiert';  title = 'Installation';   verb = 'Installiere' }
-    update    = @{ running = 'Wird aktualisiert …'; done = 'Erfolgreich aktualisiert'; title = 'Update';         verb = 'Aktualisiere' }
-    uninstall = @{ running = 'Wird entfernt …';     done = 'Erfolgreich entfernt';     title = 'Deinstallation'; verb = 'Entferne' }
-    repair    = @{ running = 'Wird repariert …';    done = 'Erfolgreich repariert';    title = 'Reparatur';      verb = 'Repariere' }
-    adopt     = @{ running = 'Wird übernommen …';   done = 'Erfolgreich übernommen';   title = 'Übernahme';      verb = 'Übernehme' }
+    install   = @{ running = (T 'Wird installiert …');  done = (T 'Erfolgreich installiert');  title = (T 'Installation');   verb = (T 'Installiere') }
+    update    = @{ running = (T 'Wird aktualisiert …'); done = (T 'Erfolgreich aktualisiert'); title = (T 'Update');         verb = (T 'Aktualisiere') }
+    uninstall = @{ running = (T 'Wird entfernt …');     done = (T 'Erfolgreich entfernt');     title = (T 'Deinstallation'); verb = (T 'Entferne') }
+    repair    = @{ running = (T 'Wird repariert …');    done = (T 'Erfolgreich repariert');    title = (T 'Reparatur');      verb = (T 'Repariere') }
+    adopt     = @{ running = (T 'Wird übernommen …');   done = (T 'Erfolgreich übernommen');   title = (T 'Übernahme');      verb = (T 'Übernehme') }
 }
 
 # Bekannte Programme: Anzeigename in "Apps & Features" (regulärer Ausdruck) -> Chocolatey-Paket (für den Umstieg).
@@ -3070,9 +3981,15 @@ $script:Pool.Open()
 #region ---------- Hilfsfunktionen ----------
 function Get-ActionText([string]$Action, [string]$Kind) { return $ActionTexts[$Action][$Kind] }
 
-function Get-CountText([int]$Count, [string]$One, [string]$Many) {
-    if ($Count -eq 1) { return "1 $One" }
-    return "$Count $Many"
+function Get-CountText([int]$Count, [string]$One, [string]$Many, $Arg1 = '') {
+    # $One/$Many sind (übersetzte) Formattexte: {0} = Anzahl, {1} = optional $Arg1
+    $fmt = $(if ($Count -eq 1) { $One } else { $Many })
+    return ($fmt -f $Count, $Arg1)
+}
+
+function Format-When([datetime]$When) {
+    if ($script:Lang -eq 'en') { return $When.ToString('ddd, MMM d, yyyy, h:mm tt', $script:Culture) }
+    return $When.ToString('ddd, dd.MM.yyyy HH:mm', $script:Culture) + ' Uhr'
 }
 
 function Find-Choco {
@@ -3156,7 +4073,7 @@ function Save-Settings {
         $json = [ordered]@{
             ansicht = $ansicht; systemkomponenten = [bool]$script:ShowSystem; reparaturNichtFragen = @($script:RepairNoAsk)
             varianten = $script:VariantChoice; umstiegAngeboten = [bool]$script:AdoptAsked
-            konsoleAnhalten = [bool]$script:ConHold
+            konsoleAnhalten = [bool]$script:ConHold; sprache = $script:LangSetting
         } | ConvertTo-Json
         [System.IO.File]::WriteAllText($script:SettingsPath, $json, [System.Text.Encoding]::UTF8)
     } catch { }
@@ -3202,6 +4119,7 @@ function Start-Worker {
     [void]$ps.AddArgument($Kind)
     [void]$ps.AddArgument($P)
     [void]$ps.AddArgument($script:LogQueue)
+    [void]$ps.AddArgument($LocMap)
     $handle = $ps.BeginInvoke()
     [void]$script:Tasks.Add([pscustomobject]@{ PS = $ps; Handle = $handle; Kind = $Kind; Context = $Context; OnDone = $OnDone })
 }
@@ -3220,11 +4138,11 @@ function Receive-Tasks {
             $err = $_.Exception.Message
             if ($_.Exception.InnerException) { $err = $_.Exception.InnerException.Message }
         }
-        foreach ($er in $t.PS.Streams.Error) { Write-Log "Hinweis ($($t.Kind)): $er" }
+        foreach ($er in $t.PS.Streams.Error) { Write-Log ((T 'Hinweis ({0}): {1}') -f $t.Kind, $er) }
         $t.PS.Dispose()
         if ($t.OnDone) {
             try { & $t.OnDone $result $err $t.Context }
-            catch { Write-Log "Interner Fehler ($($t.Kind)): $($_.Exception.Message)" }
+            catch { Write-Log ((T 'Interner Fehler ({0}): {1}') -f $t.Kind, $_.Exception.Message) }
         }
     }
 }
@@ -3252,7 +4170,7 @@ function Update-Installed {
         param($r, $err)
         $script:ListRunning = $false
         if ($r -and ($r.ExitCode -in 0, 2 -or @($r.Lines).Count -gt 0)) { Set-InstalledState @($r.Lines) }
-        else { Write-Log "Die Liste der installierten Programme konnte nicht gelesen werden. $err" }
+        else { Write-Log ((T 'Die Liste der installierten Programme konnte nicht gelesen werden. {0}') -f $err) }
         if ($script:ListAgain) { $script:ListAgain = $false; Update-Installed }
     }
 }
@@ -3293,7 +4211,7 @@ function Update-Health {
     Start-Worker -Kind 'health' -P @{ Root = $script:ChocoRoot; Ids = $ids; DataDir = $script:DataDir } -OnDone {
         param($r, $err)
         $script:HealthRunning = $false
-        if ($r) { Set-HealthState @($r.Items) $script:HealthStartedAt } elseif ($err) { Write-Log "Prüfung auf beschädigte Installationen fehlgeschlagen: $err" }
+        if ($r) { Set-HealthState @($r.Items) $script:HealthStartedAt } elseif ($err) { Write-Log ((T 'Prüfung auf beschädigte Installationen fehlgeschlagen: {0}') -f $err) }
         if ($script:HealthAgain) { $script:HealthAgain = $false; Update-Health }
     }
 }
@@ -3320,7 +4238,7 @@ function Set-HealthState($Results, [datetime]$StartedAt = [datetime]::MinValue) 
             $script:RepairLearn.Remove($k)
             if ($res.Broken) {
                 Add-MsiKnown $script:DataDir $res.Id $res.Components
-                Write-Log ('Nach der Reparatur fehlen bei {0} weiterhin: {1} – das Installationsprogramm entfernt diese Dateien offenbar selbst. Sie gelten künftig nicht mehr als Schaden.' -f $vis.Title, (@($res.Files) -join ', '))
+                Write-Log ((T 'Nach der Reparatur fehlen bei {0} weiterhin: {1} – das Installationsprogramm entfernt diese Dateien offenbar selbst. Sie gelten künftig nicht mehr als Schaden.') -f $vis.Title, (@($res.Files) -join ', '))
                 $res.Broken = $false
             }
         }
@@ -3333,20 +4251,20 @@ function Set-HealthState($Results, [datetime]$StartedAt = [datetime]::MinValue) 
         $it.IsBroken = $b
         if ($it.IsBusy) { continue }
         if ($b) {
-            $it.StatusText = '⚠ Installation beschädigt – startet evtl. nicht. Bitte „Reparieren“.'
+            $it.SetStatus((T '⚠ Installation beschädigt – startet evtl. nicht. Bitte „Reparieren“.'), 'broken')
             $it.StatusColor = '#C42B1C'
-            Write-Log ('Beschädigte Installation erkannt: {0} ({1}) – fehlende Dateien: {2}' -f $it.Title, $it.RepairId, $it.BrokenFiles)
-        } elseif ($it.StatusText -like '⚠ Installation beschädigt*') { $it.StatusText = '' }
+            Write-Log ((T 'Beschädigte Installation erkannt: {0} ({1}) – fehlende Dateien: {2}') -f $it.Title, $it.RepairId, $it.BrokenFiles)
+        } elseif ($it.StatusKind -eq 'broken') { $it.StatusText = '' }
     }
     # Einmal fragen (pro Paketversion), ob repariert werden soll
     $ask = @($broken.Values | Where-Object { -not $_.IsBusy -and -not $script:RepairNoAsk.Contains($_.Id + '|' + $_.InstalledVersion) -and -not $script:HealthAsked.Contains($_.Key) })
     if ($ask.Count -eq 0 -or $script:Closing) { return }
     foreach ($it in $ask) { [void]$script:HealthAsked.Add($it.Key) }
     $names = ($ask | ForEach-Object { $_.Title }) -join ', '
-    $q = ('Diese Installation ist beschädigt und startet vermutlich nicht: {0}' -f $names) + "`n`n" +
-         'Windows Installer meldet fehlende Dateien. Meist war das Programm während eines Updates geöffnet – die Dateien wurden dann beim nächsten Neustart gelöscht.' + "`n`n" +
-         'Jetzt reparieren? Das Programm wird neu heruntergeladen und alle Dateien werden neu geschrieben. Einstellungen und Dokumente bleiben erhalten.' + "`n`n" +
-         '(Bei „Nein“ wird für diese Version nicht mehr nachgefragt. Die Reparatur geht weiterhin über den Knopf „Reparieren“.)'
+    $q = ((T 'Diese Installation ist beschädigt und startet vermutlich nicht: {0}') -f $names) + "`n`n" +
+         (T 'Windows Installer meldet fehlende Dateien. Meist war das Programm während eines Updates geöffnet – die Dateien wurden dann beim nächsten Neustart gelöscht.') + "`n`n" +
+         (T 'Jetzt reparieren? Das Programm wird neu heruntergeladen und alle Dateien werden neu geschrieben. Einstellungen und Dokumente bleiben erhalten.') + "`n`n" +
+         (T '(Bei „Nein“ wird für diese Version nicht mehr nachgefragt. Die Reparatur geht weiterhin über den Knopf „Reparieren“.)')
     if ((Show-Message $q -Buttons YesNo -Icon Warning -Owner $script:Window) -eq 'Yes') {
         foreach ($it in $ask) { if ($it.CanRepair) { Add-Operation 'repair' $it } }
     } else {
@@ -3518,8 +4436,8 @@ function Update-ForeignModes {
     foreach ($it in @($script:ForeignList)) {
         $m = Get-ForeignMode $it
         if ($it.ForeignMode -ne $m) { $it.ForeignMode = $m; $it.RaiseForeign() }
-        if (-not $it.IsBusy -and ($it.StatusText -eq '' -or $it.StatusText -like 'Version * vorhanden*' -or $it.StatusText -like 'Version * nur für*')) {
-            $it.StatusText = $it.ForeignHint; $it.StatusColor = '#8A5300'
+        if (-not $it.IsBusy -and ($it.StatusText -eq '' -or $it.StatusKind -eq 'foreign')) {
+            $it.SetStatus($it.ForeignHint, 'foreign'); $it.StatusColor = '#8A5300'
         }
     }
 }
@@ -3530,7 +4448,7 @@ function Update-Foreign {
     Start-Worker -Kind 'foreign' -P @{ Root = $script:ChocoRoot } -OnDone {
         param($r, $err)
         $script:ForeignRunning = $false
-        if ($r) { Set-ForeignState @($r.Items) } elseif ($err) { Write-Log "Suche nach selbst installierten Programmen fehlgeschlagen: $err" }
+        if ($r) { Set-ForeignState @($r.Items) } elseif ($err) { Write-Log ((T 'Suche nach selbst installierten Programmen fehlgeschlagen: {0}') -f $err) }
     }
 }
 
@@ -3564,12 +4482,12 @@ function Set-ForeignState($Entries) {
         $list.Add($it)
     }
     foreach ($it in @($script:ForeignList)) {
-        if (-not $list.Contains($it) -and -not $it.IsBusy) { $it.IsForeign = $false; $it.RaiseForeign(); if ($it.StatusText -like 'Version * vorhanden*') { $it.StatusText = '' } }
+        if (-not $list.Contains($it) -and -not $it.IsBusy) { $it.IsForeign = $false; $it.RaiseForeign(); if ($it.StatusKind -eq 'foreign') { $it.StatusText = '' } }
     }
     Sync-Collection $script:ForeignList @($list | Sort-Object Title)
     Update-ForeignModes
     Update-Catalog
-    if ($list.Count -gt 0) { Write-Log ("Ohne Software-Center installiert (Umstieg möglich): " + (($list | ForEach-Object { "$($_.Title) $($_.ForeignVersion)" }) -join ', ')) }
+    if ($list.Count -gt 0) { Write-Log ((T 'Ohne Software-Center installiert (Umstieg möglich): {0}') -f (($list | ForEach-Object { "$($_.Title) $($_.ForeignVersion)" }) -join ', ')) }
 
     # Einmal anbieten, alles zu übernehmen
     $adoptable = @($list | Where-Object { $_.CanAdopt -and $_.ForeignMode -ne 'user' })
@@ -3577,9 +4495,9 @@ function Set-ForeignState($Entries) {
         $script:AdoptAsked = $true
         Save-Settings
         $names = (@($adoptable | Select-Object -First 6 | ForEach-Object { $_.Title }) -join ', ') + $(if ($adoptable.Count -gt 6) { ' …' } else { '' })
-        $q = ('Auf diesem Computer sind {0} Programme installiert, die noch nicht über das Software-Center verwaltet werden: {1}' -f $adoptable.Count, $names) + "`n`n" +
-             'Jetzt übernehmen? Sie bekommen dann Updates über das Software-Center – auch automatisch. Einstellungen und Daten bleiben erhalten; ältere Versionen werden dabei auf den neuesten Stand gebracht.' + "`n`n" +
-             '(Die Übersicht steht jederzeit unter „Umstieg“.)'
+        $q = (Get-CountText $adoptable.Count (T 'Auf diesem Computer ist {0} Programm installiert, das noch nicht über das Software-Center verwaltet wird: {1}') (T 'Auf diesem Computer sind {0} Programme installiert, die noch nicht über das Software-Center verwaltet werden: {1}') $names) + "`n`n" +
+             (T 'Jetzt übernehmen? Sie bekommen dann Updates über das Software-Center – auch automatisch. Einstellungen und Daten bleiben erhalten; ältere Versionen werden dabei auf den neuesten Stand gebracht.') + "`n`n" +
+             (T '(Die Übersicht steht jederzeit unter „Umstieg“.)')
         if ((Show-Message $q -Buttons YesNo -Icon Question -Owner $script:Window) -eq 'Yes') {
             $ui.NavAdopt.IsChecked = $true
             Invoke-AdoptAll
@@ -3629,14 +4547,14 @@ function Switch-Variant($Opt) {
     $installed = @($g.Members | Where-Object { ($_.IsInstalled -or $_.IsForeign) -and $_ -ne $target })
     if ($g.Current -eq $target -and ($target.IsInstalled -or $installed.Count -eq 0)) { return }
     if (@($g.Members | Where-Object { $_.IsBusy }).Count -gt 0) {
-        [void](Show-Message 'Bitte warten, bis der laufende Vorgang für dieses Programm fertig ist.' -Owner $script:Window); return
+        [void](Show-Message (T 'Bitte warten, bis der laufende Vorgang für dieses Programm fertig ist.') -Owner $script:Window); return
     }
     if ($target.IsInstalled -or $installed.Count -eq 0) { Set-VariantCurrent $g $target -Save; return }
     $from = $installed[0]
-    $q = ('Von „{0}“ auf „{1}“ umsteigen?' -f $from.Title, $target.Title) + "`n`n" +
-         ('„{0}“ wird entfernt und „{1}“ installiert. Lesezeichen, Passwörter und Einstellungen bleiben im Benutzerprofil erhalten.' -f $from.Title, $target.Title)
+    $q = ((T 'Von „{0}“ auf „{1}“ umsteigen?') -f $from.Title, $target.Title) + "`n`n" +
+         ((T '„{0}“ wird entfernt und „{1}“ installiert. Lesezeichen, Passwörter und Einstellungen bleiben im Benutzerprofil erhalten.') -f $from.Title, $target.Title)
     $hint = $g.Hints[$target.Id.ToLowerInvariant()]
-    if ($hint) { $q += "`n`n" + 'Achtung: ' + $hint }
+    if ($hint) { $q += "`n`n" + (T 'Achtung:') + ' ' + $hint }
     $icon = $(if ($hint) { 'Warning' } else { 'Question' })
     if ((Show-Message $q -Buttons YesNo -Icon $icon -Owner $script:Window) -ne 'Yes') { return }
     Set-VariantCurrent $g $target -Save
@@ -3651,7 +4569,7 @@ function Invoke-SelfUpdate {
         $it = $script:Items[$k]
         if (-not $it -or -not $it.CanUpdate) { continue }
         if (@(@($script:OpQueue) + @($script:HeldOps) | Where-Object { $_.Item -eq $it }).Count -gt 0) { continue }
-        Write-Log ('{0} wird automatisch aktualisiert ({1} → {2}).' -f $it.Title, $it.InstalledVersion, $it.AvailableVersion)
+        Write-Log ((T '{0} wird automatisch aktualisiert ({1} → {2}).') -f $it.Title, $it.InstalledVersion, $it.AvailableVersion)
         Add-Operation 'update' $it -Front -NoConfirm
     }
 }
@@ -3663,7 +4581,7 @@ function Update-ChocoVersion([scriptblock]$Then) {
         if ($r) { $v = [string](@($r.Lines) | Where-Object { $_ -match '^\d+\.\d+' } | Select-Object -First 1) }
         if ($v -match '^(\d+)\.') { $script:ChocoMajor = [int]$matches[1] }
         $script:ChocoVersion = $v.Trim()
-        $ui.ChocoInfo.Text = ("Version $AppVersion  ·  Chocolatey " + $v).Trim()
+        $ui.ChocoInfo.Text = (((T 'Version {0}') -f $AppVersion) + '  ·  Chocolatey ' + $v).Trim()
         if ($then) { & $then }
     }
 }
@@ -3733,7 +4651,7 @@ function Update-Outdated {
         param($r, $err)
         $script:OutdatedRunning = $false
         if ($r) { Set-OutdatedState @($r.Lines) }
-        else { Write-Log "Die Suche nach Updates ist fehlgeschlagen. $err" }
+        else { Write-Log ((T 'Die Suche nach Updates ist fehlgeschlagen. {0}') -f $err) }
         if ($script:OutdatedAgain) { $script:OutdatedAgain = $false; Update-Outdated }
     }
 }
@@ -3771,8 +4689,8 @@ function Start-Search([string]$Term) {
         param($r, $err, $seq)
         if ($seq -ne $script:SearchSeq) { return }
         $script:SearchBusy = $false
-        if ($err) { Write-Log "Suche fehlgeschlagen: $err"; return }
-        if ($r.Error) { Write-Log "Hinweis: Online-Katalog nicht erreichbar ($($r.Error)) – es wurde über choco gesucht." }
+        if ($err) { Write-Log ((T 'Suche fehlgeschlagen: {0}') -f $err); return }
+        if ($r.Error) { Write-Log ((T 'Hinweis: Online-Katalog nicht erreichbar ({0}) – es wurde über choco gesucht.') -f $r.Error) }
         Show-SearchResults @($r.Items) $script:LastSearch
     }
 }
@@ -3807,7 +4725,7 @@ function Add-Operation([string]$Action, $Item, [switch]$Force, [switch]$Front, [
     $sel = Find-ConEntry ('sel|' + $Item.Key)
     if ($sel -and $sel.Action -eq $Action -and $sel.IsEdited) {
         if (-not $sel.IsValid) {
-            $q = ('Der in der Konsole geänderte Befehl für „{0}“ ist ungültig – er muss mit „choco“ beginnen:' -f $Item.Title) + "`n`n" + $sel.Command
+            $q = ((T 'Der in der Konsole geänderte Befehl für „{0}“ ist ungültig – er muss mit „choco“ beginnen:') -f $Item.Title) + "`n`n" + $sel.Command
             [void](Show-Message $q -Icon Warning -Owner $script:Window)
             return
         }
@@ -3821,7 +4739,7 @@ function Add-Operation([string]$Action, $Item, [switch]$Force, [switch]$Front, [
         if ($group) {
             $Item.IsSelected = $false
             if ($script:ForeignRunning -or -not $script:ForeignScanned) {
-                [void](Show-Message ('„{0}“: Das Software-Center prüft noch, welche Programme schon installiert sind. Bitte in ein paar Sekunden noch einmal versuchen.' -f $Item.Title) -Owner $script:Window)
+                [void](Show-Message ((T '„{0}“: Das Software-Center prüft noch, welche Programme schon installiert sind. Bitte in ein paar Sekunden noch einmal versuchen.') -f $Item.Title) -Owner $script:Window)
                 return
             }
             if (@($group.Members | Where-Object { $_ -ne $Item -and ($_.IsInstalled -or $_.IsForeign) }).Count -gt 0) {
@@ -3833,7 +4751,7 @@ function Add-Operation([string]$Action, $Item, [switch]$Force, [switch]$Front, [
     }
     # Nicht freigegebene Pakete nur nach ausdrücklicher Bestätigung
     if (-not $NoConfirm -and $Action -in 'install', 'update', 'adopt' -and $Item.ApprovalLevel -ge 2 -and -not $Item.IsSystem) {
-        $q = ('„{0}“ – {1}' -f $Item.Title, $Item.ApprovalText) + "`n`n" + $Item.ApprovalTip + "`n`n" + 'Trotzdem fortfahren?'
+        $q = ((T '„{0}“ – {1}') -f $Item.Title, $Item.ApprovalText) + "`n`n" + $Item.ApprovalTip + "`n`n" + (T 'Trotzdem fortfahren?')
         if ((Show-Message $q -Buttons YesNo -Icon Warning -Owner $script:Window) -ne 'Yes') { return }
         if ($Item.IsBusy) { return }
     }
@@ -3854,7 +4772,7 @@ function Add-Operation([string]$Action, $Item, [switch]$Force, [switch]$Front, [
     if ($idx -ge 0) { $script:ActivityList.Move($idx, $script:ActivityList.Count - 1) } else { $script:ActivityList.Add($Item) }
     if ($script:ConHold -and -not $Release) {
         # Konsole: „Vor dem Start hier anhalten“ – erst nach „Ausführen“ in die Warteschlange
-        $Item.StatusText = 'Wartet auf „Ausführen“ in der Konsole'
+        $Item.StatusText = (T 'Wartet auf „Ausführen“ in der Konsole')
         [void]$script:HeldOps.Add($op)
         return
     }
@@ -3863,7 +4781,7 @@ function Add-Operation([string]$Action, $Item, [switch]$Force, [switch]$Front, [
 }
 
 function Add-QueuedOp($Op) {
-    $Op.Item.StatusText = 'In der Warteschlange …'
+    $Op.Item.StatusText = (T 'In der Warteschlange …')
     if ($Op.Front) {
         # vor alle anderen wartenden Vorgänge (z. B. Chocolatey selbst)
         $pos = 0
@@ -3898,17 +4816,16 @@ function Stop-Operation($Item, [switch]$NoConfirm) {
     $op = $script:CurrentOp
     if (-not $op -or $op.Item -ne $Item -or -not $op.Runner -or $op.Cancelling) { return }
     if (-not $NoConfirm) {
-        $q = ('Soll der laufende Vorgang „{0}“ abgebrochen werden?' -f $Item.Title) + "`n`n" +
-             'Chocolatey und das Installationsprogramm werden sofort beendet. Das Programm kann dadurch unvollständig installiert bleiben – ' +
-             'mit „Wiederholen“ lässt sich der Vorgang später erneut starten.'
+        $q = ((T 'Soll der laufende Vorgang „{0}“ abgebrochen werden?') -f $Item.Title) + "`n`n" +
+             (T 'Chocolatey und das Installationsprogramm werden sofort beendet. Das Programm kann dadurch unvollständig installiert bleiben – mit „Wiederholen“ lässt sich der Vorgang später erneut starten.')
         if ((Show-Message $q -Buttons YesNo -Icon Warning -Owner $script:Window) -ne 'Yes') { return }
         if ($script:CurrentOp -ne $op) { return }   # inzwischen von selbst fertig geworden
     }
     $op.Cancelling = $true
-    $op.BaseText = 'Wird abgebrochen …'
+    $op.BaseText = (T 'Wird abgebrochen …')
     $Item.StatusText = $op.BaseText
     $Item.StatusColor = '#9D5D00'
-    Write-OpLog $op 'Abbruch angefordert – beende choco und alle gestarteten Installationsprogramme …'
+    Write-OpLog $op (T 'Abbruch angefordert – beende choco und alle gestarteten Installationsprogramme …')
     $op.Runner.Kill()
 }
 
@@ -3916,9 +4833,9 @@ function Stop-AllOperations {
     $op = $script:CurrentOp
     $queued = $script:OpQueue.Count + $script:HeldOps.Count
     if (-not $op -and $queued -eq 0) { return }
-    $q = 'Alle Vorgänge abbrechen?'
-    if ($queued -gt 0) { $q += "`n`n" + (Get-CountText $queued 'wartender Vorgang wird' 'wartende Vorgänge werden') + ' verworfen.' }
-    if ($op) { $q += "`n`n" + ('Der laufende Vorgang „{0}“ wird sofort beendet. Das Programm kann dadurch unvollständig installiert bleiben.' -f $op.Item.Title) }
+    $q = (T 'Alle Vorgänge abbrechen?')
+    if ($queued -gt 0) { $q += "`n`n" + (Get-CountText $queued (T '{0} wartender Vorgang wird verworfen.') (T '{0} wartende Vorgänge werden verworfen.')) }
+    if ($op) { $q += "`n`n" + ((T 'Der laufende Vorgang „{0}“ wird sofort beendet. Das Programm kann dadurch unvollständig installiert bleiben.') -f $op.Item.Title) }
     if ((Show-Message $q -Buttons YesNo -Icon Warning -Owner $script:Window) -ne 'Yes') { return }
     foreach ($o in @($script:OpQueue) + @($script:HeldOps)) { Stop-Operation $o.Item -NoConfirm }
     if ($script:CurrentOp) { Stop-Operation $script:CurrentOp.Item -NoConfirm }
@@ -3950,31 +4867,31 @@ function Get-FailureHint($Op, [int]$Code) {
     $inner = $null
     if ($text -match "(?i)exit code was '(-?\d+)'") { $inner = $matches[1] }
     switch ($inner) {
-        '1618' { return 'Es läuft gerade eine andere Installation. Bitte kurz warten und dann „Wiederholen“.' }
-        '1603' { return 'Das Installationsprogramm meldet einen Fehler (1603). Ist das Programm noch geöffnet? Schließen und „Wiederholen“.' }
-        '1602' { return 'Die Installation wurde abgebrochen.' }
-        '1223' { return 'Die Installation wurde abgebrochen.' }
-        '1638' { return 'Eine andere Version dieses Programms ist bereits installiert.' }
-        '1625' { return 'Die Installation ist durch eine Richtlinie gesperrt.' }
-        '1605' { return 'Reparatur nicht möglich – die installierte Version passt nicht zum Paket. Bitte entfernen und neu installieren.' }
+        '1618' { return (T 'Es läuft gerade eine andere Installation. Bitte kurz warten und dann „Wiederholen“.') }
+        '1603' { return (T 'Das Installationsprogramm meldet einen Fehler (1603). Ist das Programm noch geöffnet? Schließen und „Wiederholen“.') }
+        '1602' { return (T 'Die Installation wurde abgebrochen.') }
+        '1223' { return (T 'Die Installation wurde abgebrochen.') }
+        '1638' { return (T 'Eine andere Version dieses Programms ist bereits installiert.') }
+        '1625' { return (T 'Die Installation ist durch eine Richtlinie gesperrt.') }
+        '1605' { return (T 'Reparatur nicht möglich – die installierte Version passt nicht zum Paket. Bitte entfernen und neu installieren.') }
     }
-    if ($Code -eq -2) { return 'Zeitüberschreitung – der Vorgang wurde beendet.' }
+    if ($Code -eq -2) { return (T 'Zeitüberschreitung – der Vorgang wurde beendet.') }
     if ($Code -in 350, 1604 -or $text -match '(?i)pending reboot|reboot is required|requires a reboot') {
-        return 'Ein Neustart des Computers steht aus. Bitte neu starten und dann „Wiederholen“.'
+        return (T 'Ein Neustart des Computers steht aus. Bitte neu starten und dann „Wiederholen“.')
     }
     if ($text -match '(?i)used by another process|von einem anderen Prozess verwendet|unable to obtain lock|lock file') {
-        return 'Eine Datei ist gesperrt – bitte das Programm schließen und „Wiederholen“.'
+        return (T 'Eine Datei ist gesperrt – bitte das Programm schließen und „Wiederholen“.')
     }
     if ($text -match '(?i)checksum|hashes do not match|hash mismatch') {
-        return 'Die Prüfsumme des Downloads stimmt nicht – das Paket ist evtl. veraltet. Später erneut versuchen.'
+        return (T 'Die Prüfsumme des Downloads stimmt nicht – das Paket ist evtl. veraltet. Später erneut versuchen.')
     }
     if ($text -match '(?i)could not be resolved|unable to connect|timed out|remote server returned an error|\((403|404|500|502|503)\)|no such host') {
-        return 'Download fehlgeschlagen – bitte Internetverbindung prüfen und „Wiederholen“.'
+        return (T 'Download fehlgeschlagen – bitte Internetverbindung prüfen und „Wiederholen“.')
     }
     if ($text -match '(?i)was not found with the source|not found in the source') {
-        return 'Das Paket wurde im Chocolatey-Katalog nicht gefunden.'
+        return (T 'Das Paket wurde im Chocolatey-Katalog nicht gefunden.')
     }
-    return "Fehlgeschlagen (Code $Code) – Details im Protokoll."
+    return ((T 'Fehlgeschlagen (Code {0}) – Details im Protokoll.') -f $Code)
 }
 
 function Show-ItemLog($Item) {
@@ -3995,10 +4912,10 @@ function Show-ItemLog($Item) {
   </DockPanel>
 </Window>
 '@
-    $w = [System.Windows.Markup.XamlReader]::Parse($xamlLog)
+    $w = [System.Windows.Markup.XamlReader]::Parse((Convert-XamlText $xamlLog))
     $w.Owner = $script:Window
     $w.Icon = $script:Window.Icon
-    $w.Title = 'Protokoll – ' + $Item.Title
+    $w.Title = (T 'Protokoll – {0}') -f $Item.Title
     $tb = $w.FindName('LogText')
     $tb.Text = $Item.LogText
     $w.Add_ContentRendered({ $tb.ScrollToEnd() }.GetNewClosure())
@@ -4009,13 +4926,13 @@ function Show-ItemLog($Item) {
 }
 
 function Show-About {
-    $choco = $(if ($script:ChocoVersion) { "Chocolatey $($script:ChocoVersion)" } else { 'Chocolatey: nicht gefunden' })
-    $t = "$AppName – Version $AppVersion`n$AppCopyright`n" +
-         "Lizenz: MIT – Nutzung, Weitergabe und Änderung frei erlaubt, ohne Gewähr (siehe Datei LICENSE).`n`n" +
-         "Grafische Oberfläche zum Installieren, Aktualisieren und Entfernen von Programmen mit Chocolatey.`n`n" +
+    $choco = $(if ($script:ChocoVersion) { "Chocolatey $($script:ChocoVersion)" } else { (T 'Chocolatey: nicht gefunden') })
+    $t = ((T '{0} – Version {1}') -f (T 'Software-Center für Chocolatey'), $AppVersion) + "`n$AppCopyright`n" +
+         (T 'Lizenz: MIT – Nutzung, Weitergabe und Änderung frei erlaubt, ohne Gewähr (siehe Datei LICENSE).') + "`n$AppUrl`n`n" +
+         (T 'Grafische Oberfläche zum Installieren, Aktualisieren und Entfernen von Programmen mit Chocolatey. Kein Produkt von Chocolatey Software, Inc.') + "`n`n" +
          "$choco`n" +
-         "Programmauswahl: $ConfigPath`n" +
-         "Logdatei: $($script:LogFile)"
+         ((T 'Programmauswahl: {0}') -f $ConfigPath) + "`n" +
+         ((T 'Logdatei: {0}') -f $script:LogFile)
     [void](Show-Message $t -Owner $script:Window)
 }
 
@@ -4085,44 +5002,48 @@ function Start-RunningCheck($Op) {
     # Vor Update/Deinstallation: Ist das Programm geöffnet? Dann fragen, ob es geschlossen werden soll.
     $script:Preparing = $true
     $Op.Checked = $true
-    $Op.Item.StatusText = 'Prüfe, ob das Programm geöffnet ist …'
+    $Op.Item.StatusText = (T 'Prüfe, ob das Programm geöffnet ist …')
     Start-Worker -Kind 'procs' -P @{ Root = $script:ChocoRoot; Pkgs = (Get-CheckPkgs $Op.Item) } -Context $Op -OnDone {
         param($r, $err, $op)
         $script:Preparing = $false
         if ($script:OpQueue.Count -eq 0 -or $script:OpQueue[0] -ne $op) { Step-Queue; return }   # inzwischen abgebrochen
         $found = @(@($r.Items) | Where-Object { $_ })
-        if ($found.Count -eq 0) { $op.Item.StatusText = 'In der Warteschlange …'; Step-Queue; return }
+        if ($found.Count -eq 0) { $op.Item.StatusText = (T 'In der Warteschlange …'); Step-Queue; return }
         $names = (@($found | ForEach-Object { $_.Name }) | Select-Object -Unique) -join ', '
-        $verb = @{ uninstall = 'Entfernen'; repair = 'Reparieren'; install = 'Neuinstallieren' }[$op.Action]
-        if (-not $verb) { $verb = 'Aktualisieren' }
-        $q = ('„{0}“ ist noch geöffnet ({1}).' -f $op.Item.Title, $names) + "`n`n" +
-             ('Zum {0} muss das Programm geschlossen werden. Sonst kann der Vorgang hängen bleiben – oder Windows löscht beim nächsten Neustart Dateien, die gerade benutzt wurden, und das Programm startet danach nicht mehr (typisch bei LibreOffice).' -f $verb) + "`n`n" +
-             'Ja: Programm jetzt schließen und fortfahren (nicht gespeicherte Daten können verloren gehen)' + "`n" +
-             'Nein: trotzdem fortfahren (nicht empfohlen)' + "`n" +
-             'Abbrechen: dieses Programm überspringen'
+        $need = switch ($op.Action) {
+            'uninstall' { T 'Zum Entfernen muss das Programm geschlossen werden.' }
+            'repair'    { T 'Zum Reparieren muss das Programm geschlossen werden.' }
+            'install'   { T 'Zum Neuinstallieren muss das Programm geschlossen werden.' }
+            default     { T 'Zum Aktualisieren muss das Programm geschlossen werden.' }
+        }
+        $q = ((T '„{0}“ ist noch geöffnet ({1}).') -f $op.Item.Title, $names) + "`n`n" +
+             $need + ' ' + (T 'Sonst kann der Vorgang hängen bleiben – oder Windows löscht beim nächsten Neustart Dateien, die gerade benutzt wurden, und das Programm startet danach nicht mehr (typisch bei LibreOffice).') + "`n`n" +
+             (T 'Ja: Programm jetzt schließen und fortfahren (nicht gespeicherte Daten können verloren gehen)') + "`n" +
+             (T 'Nein: trotzdem fortfahren (nicht empfohlen)') + "`n" +
+             (T 'Abbrechen: dieses Programm überspringen')
         $answer = [string](Show-Message $q -Buttons YesNoCancel -Icon Warning -Owner $script:Window)
         if ($script:OpQueue.Count -eq 0 -or $script:OpQueue[0] -ne $op) { Step-Queue; return }
         switch ($answer) {
             'Yes' {
                 $op.RestartPaths = @($found | ForEach-Object { $_.Path } | Select-Object -Unique)
-                $op.Item.StatusText = 'Schließe ' + $names + ' …'
-                Write-OpLog $op "Geöffnet: $names – wird vor dem Vorgang geschlossen."
+                $op.Item.StatusText = (T 'Schließe {0} …') -f $names
+                Write-OpLog $op ((T 'Geöffnet: {0} – wird vor dem Vorgang geschlossen.') -f $names)
                 $script:Preparing = $true
                 Start-Worker -Kind 'closeprocs' -P @{ Pids = @($found | ForEach-Object { $_.Pid }) } -Context $op -OnDone {
                     param($r2, $err2, $op2)
                     $script:Preparing = $false
-                    if ($r2) { Write-OpLog $op2 ('Programm geschlossen ({0} beendet, {1} hart beendet, {2} nicht möglich).' -f $r2.Closed, $r2.Killed, $r2.Failed) }
-                    $op2.Item.StatusText = 'In der Warteschlange …'
+                    if ($r2) { Write-OpLog $op2 ((T 'Programm geschlossen ({0} beendet, {1} hart beendet, {2} nicht möglich).') -f $r2.Closed, $r2.Killed, $r2.Failed) }
+                    $op2.Item.StatusText = (T 'In der Warteschlange …')
                     Step-Queue
                 }
             }
             'No' {
-                Write-OpLog $op "Geöffnet: $names – trotzdem fortgesetzt."
-                $op.Item.StatusText = 'In der Warteschlange …'
+                Write-OpLog $op ((T 'Geöffnet: {0} – trotzdem fortgesetzt.') -f $names)
+                $op.Item.StatusText = (T 'In der Warteschlange …')
                 Step-Queue
             }
             default {
-                Skip-Operation $op ('Übersprungen – ' + $names + ' war geöffnet')
+                Skip-Operation $op ((T 'Übersprungen – {0} war geöffnet') -f $names)
                 Step-Queue
             }
         }
@@ -4145,8 +5066,8 @@ function Start-Unelevated($Op, $Paths) {
         if (-not $p -or -not (Test-Path -LiteralPath $p)) { continue }
         try {
             Start-Process -FilePath (Join-Path $env:WINDIR 'explorer.exe') -ArgumentList ('"' + $p + '"')
-            if ($Op) { Write-OpLog $Op "Wieder gestartet (ohne Administratorrechte): $p" }
-        } catch { if ($Op) { Write-OpLog $Op "Konnte nicht wieder gestartet werden: $p" } }
+            if ($Op) { Write-OpLog $Op ((T 'Wieder gestartet (ohne Administratorrechte): {0}') -f $p) }
+        } catch { if ($Op) { Write-OpLog $Op ((T 'Konnte nicht wieder gestartet werden: {0}') -f $p) } }
     }
 }
 
@@ -4158,10 +5079,10 @@ function Start-ElevatedCheck($Op) {
         $found = @(@($r.Items) | Where-Object { $_ })
         if ($found.Count -eq 0 -or $script:Closing) { return }
         $names = (@($found | ForEach-Object { $_.Name }) | Select-Object -Unique) -join ', '
-        Write-OpLog $op "Hinweis: Vom Installationsprogramm mit Administratorrechten gestartet: $names"
-        $q = ('„{0}“ wurde vom Installationsprogramm automatisch gestartet und läuft jetzt mit Administratorrechten ({1}).' -f $op.Item.Title, $names) + "`n`n" +
-             'Das ist unnötig und kann Probleme machen – ein Sync-Programm wie Nextcloud legt Dateien dann z. B. mit Administratorrechten an.' + "`n`n" +
-             'Jetzt beenden und ohne Administratorrechte neu starten? (empfohlen)'
+        Write-OpLog $op ((T 'Hinweis: Vom Installationsprogramm mit Administratorrechten gestartet: {0}') -f $names)
+        $q = ((T '„{0}“ wurde vom Installationsprogramm automatisch gestartet und läuft jetzt mit Administratorrechten ({1}).') -f $op.Item.Title, $names) + "`n`n" +
+             (T 'Das ist unnötig und kann Probleme machen – ein Sync-Programm wie Nextcloud legt Dateien dann z. B. mit Administratorrechten an.') + "`n`n" +
+             (T 'Jetzt beenden und ohne Administratorrechte neu starten? (empfohlen)')
         if ((Show-Message $q -Buttons YesNo -Icon Question -Owner $script:Window) -ne 'Yes') { return }
         $paths = @($found | ForEach-Object { $_.Path } | Select-Object -Unique)
         Start-Worker -Kind 'closeprocs' -P @{ Pids = @($found | ForEach-Object { $_.Pid }) } -Context @{ Op = $op; Paths = $paths } -OnDone {
@@ -4173,7 +5094,7 @@ function Start-ElevatedCheck($Op) {
 
 function Invoke-Pin($Item, [bool]$Pin) {
     $verb = $(if ($Pin) { 'add' } else { 'remove' })
-    $Item.StatusText = $(if ($Pin) { 'Wird von Updates ausgenommen …' } else { 'Wird wieder in Updates einbezogen …' })
+    $Item.StatusText = $(if ($Pin) { T 'Wird von Updates ausgenommen …' } else { T 'Wird wieder in Updates einbezogen …' })
     $Item.StatusColor = '#5F5F5F'
     $chocoArgs = 'pin {0} -n="{1}"' -f $verb, $Item.Id
     Write-Log "> choco $chocoArgs"
@@ -4183,13 +5104,13 @@ function Invoke-Pin($Item, [bool]$Pin) {
         foreach ($l in @($r.Lines)) { if ($l) { Write-Log $l } }
         if ($r -and $r.ExitCode -eq 0) {
             $it.IsPinned = $ctx.Pin
-            $it.StatusText = $(if ($ctx.Pin) { '✓ Von Updates ausgenommen' } else { '✓ Wird wieder aktualisiert' })
+            $it.StatusText = $(if ($ctx.Pin) { T '✓ Von Updates ausgenommen' } else { T '✓ Wird wieder aktualisiert' })
             $it.StatusColor = '#0F7B0F'
             Sync-UpdateList
         } else {
-            $it.StatusText = '✗ Änderung fehlgeschlagen – siehe Protokoll'
+            $it.StatusText = (T '✗ Änderung fehlgeschlagen – siehe Protokoll')
             $it.StatusColor = '#C42B1C'
-            Write-Log "Anheften fehlgeschlagen. $err $($r.Error)"
+            Write-Log ((T 'Anheften fehlgeschlagen. {0}') -f "$err $($r.Error)".Trim())
         }
     }
 }
@@ -4197,22 +5118,23 @@ function Invoke-Pin($Item, [bool]$Pin) {
 function Show-ItemMenu($Item, $Button) {
     # Menü hinter dem "⋯"-Knopf
     $entries = New-Object System.Collections.Generic.List[object]
+    $entries.Add(@('details', (T 'Details des Paketes ansehen'), 0xE946))
     if ($Item.IsInstalled -and -not $Item.IsProtected) {
         # Schalter: Programm von Updates ausnehmen (choco pin)
-        $entries.Add(@('togglepin', 'Von Updates ausnehmen', 0, $Item.IsPinned))
+        $entries.Add(@('togglepin', (T 'Von Updates ausnehmen'), 0, $Item.IsPinned))
     }
     $group = Get-VariantGroup $Item
     if ($group) {
         foreach ($o in $group.Options) {
             if ($o.IsCurrent) { continue }
             $m = @($group.Members | Where-Object { $_.Id -eq $o.Id }) | Select-Object -First 1
-            $entries.Add(@(('variant:' + $o.Id), ('Umsteigen auf „{0}“ ({1}) …' -f $m.Title, $o.Label), 0xE8AB))
+            $entries.Add(@(('variant:' + $o.Id), ((T 'Umsteigen auf „{0}“ ({1}) …') -f $m.Title, $o.Label), 0xE8AB))
         }
     }
-    if ($Item.IsInstalled) { $entries.Add(@('reinstall', 'Reparieren (neu installieren) …', 0xE90F)) }
-    if ($Item.CanUninstall) { $entries.Add(@('uninstall', 'Entfernen …', 0xE74D)) }
-    if ($Item.HasLog) { $entries.Add(@('log', 'Protokoll anzeigen', 0xE8A5)) }
-    $entries.Add(@('copyid', ('Paket-ID kopieren (' + $Item.Id + ')'), 0xE8C8))
+    if ($Item.IsInstalled) { $entries.Add(@('reinstall', (T 'Reparieren (neu installieren) …'), 0xE90F)) }
+    if ($Item.CanUninstall) { $entries.Add(@('uninstall', (T 'Entfernen …'), 0xE74D)) }
+    if ($Item.HasLog) { $entries.Add(@('log', (T 'Protokoll anzeigen'), 0xE8A5)) }
+    $entries.Add(@('copyid', ((T 'Paket-ID kopieren ({0})') -f $Item.Id), 0xE8C8))
     $menu = New-Object System.Windows.Controls.ContextMenu
     $iconFont = New-Object System.Windows.Media.FontFamily('Segoe Fluent Icons, Segoe MDL2 Assets')
     foreach ($e in $entries) {
@@ -4221,7 +5143,7 @@ function Show-ItemMenu($Item, $Button) {
         if ($e.Count -ge 4) {
             $mi.IsCheckable = $true
             $mi.IsChecked = [bool]$e[3]
-            $mi.ToolTip = 'Angehakt: Das Programm wird nicht mehr aktualisiert – weder hier noch bei den automatischen Updates.'
+            $mi.ToolTip = (T 'Angehakt: Das Programm wird nicht mehr aktualisiert – weder hier noch bei den automatischen Updates.')
         } else {
             $icon = New-Object System.Windows.Controls.TextBlock
             $icon.Text = [string][char]$e[2]
@@ -4246,16 +5168,17 @@ function Invoke-MenuAction($Item, [string]$Action) {
         return
     }
     switch ($Action) {
+        'details'   { Show-PackageDetails $Item }
         'togglepin' { Invoke-Pin $Item (-not $Item.IsPinned) }
         'log'   { Show-ItemLog $Item }
         'uninstall' {
-            $q = 'Soll "{0}" wirklich von diesem Computer entfernt werden?' -f $Item.Title
+            $q = (T 'Soll „{0}“ wirklich von diesem Computer entfernt werden?') -f $Item.Title
             if ((Show-Message $q -Buttons YesNo -Icon Question -Owner $script:Window) -eq 'Yes') { Add-Operation 'uninstall' $Item }
         }
         'copyid' { try { [System.Windows.Clipboard]::SetText($Item.Id) } catch { } }
         'reinstall' {
-            $q = ('„{0}“ reparieren?' -f $Item.Title) + "`n`n" +
-                 'Das Programm wird neu heruntergeladen und in der installierten Version vollständig neu geschrieben – z. B. wenn es nicht mehr startet. Einstellungen und Dokumente bleiben erhalten.'
+            $q = ((T '„{0}“ reparieren?') -f $Item.Title) + "`n`n" +
+                 (T 'Das Programm wird neu heruntergeladen und in der installierten Version vollständig neu geschrieben – z. B. wenn es nicht mehr startet. Einstellungen und Dokumente bleiben erhalten.')
             if ((Show-Message $q -Buttons YesNo -Icon Question -Owner $script:Window) -eq 'Yes') { Add-Operation 'repair' $Item }
         }
     }
@@ -4269,8 +5192,8 @@ function Step-Queue {
         $op = $script:OpQueue[0]
         # Konsole: abgewählt oder ungültig geändert?
         $e = $op.Entry
-        if ($e -and -not $e.Include) { Skip-Operation $op 'Übersprungen – in der Konsole abgewählt'; Step-Queue; return }
-        if ($e -and $e.IsEdited -and -not $e.IsValid) { Skip-Operation $op 'Übersprungen – der geänderte Befehl muss mit „choco“ beginnen'; Step-Queue; return }
+        if ($e -and -not $e.Include) { Skip-Operation $op (T 'Übersprungen – in der Konsole abgewählt'); Step-Queue; return }
+        if ($e -and $e.IsEdited -and -not $e.IsValid) { Skip-Operation $op (T 'Übersprungen – der geänderte Befehl muss mit „choco“ beginnen'); Step-Queue; return }
         if (-not $op.Checked -and (Test-NeedsRunningCheck $op)) { Start-RunningCheck $op; return }
         $script:OpQueue.RemoveAt(0)
         $script:CurrentOp = $op
@@ -4287,14 +5210,14 @@ function Step-Queue {
         elseif ($op.ArgsOverride) { $chocoArgs = $op.ArgsOverride; $edited = $true }
         Write-OpLog $op ''
         Write-OpLog $op ('==== {0}: {1} ====' -f (Get-ActionText $op.Action 'title'), $it.Title)
-        if ($edited) { Write-OpLog $op 'Befehl wurde in der Konsole geändert.' }
+        if ($edited) { Write-OpLog $op (T 'Befehl wurde in der Konsole geändert.') }
         $op.Args = $chocoArgs
         Write-OpLog $op "> choco $chocoArgs"
         # choco läuft direkt (ohne Hintergrund-Runspace) und wird im Timer überwacht – so lässt es sich jederzeit abbrechen.
         $runner = New-Object ChocoGui.ProcRunner
         $op.Runner = $runner
         if (-not $runner.Start($script:Choco, $chocoArgs, $null)) {
-            Write-OpLog $op "FEHLER: choco konnte nicht gestartet werden: $($runner.StartError)"
+            Write-OpLog $op ((T 'FEHLER: choco konnte nicht gestartet werden: {0}') -f $runner.StartError)
             Complete-Operation $op
         }
         return
@@ -4305,14 +5228,14 @@ function Step-Queue {
         $script:CleanupRunning = $true
         $script:CleanupRan = $true
         Write-Log ''
-        Write-Log '==== Aufräumen mit choco-cleaner ===='
+        Write-Log (T '==== Aufräumen mit choco-cleaner ====')
         Start-Worker -Kind 'cleanup' -P @{ File = $script:Choco; Root = $script:ChocoRoot; PsExe = $PsExe } -OnDone {
             param($r, $err)
             $script:CleanupRunning = $false
             $script:CleanupOk = [bool]($r -and $r.ExitCode -eq 0)
-            if ($err) { Write-Log "Fehler beim Aufräumen: $err" }
-            elseif ($script:CleanupOk) { Write-Log 'Aufräumen abgeschlossen.' }
-            elseif ($r) { Write-Log "choco-cleaner meldet Code $($r.ExitCode)." }
+            if ($err) { Write-Log ((T 'Fehler beim Aufräumen: {0}') -f $err) }
+            elseif ($script:CleanupOk) { Write-Log (T 'Aufräumen abgeschlossen.') }
+            elseif ($r) { Write-Log ((T 'choco-cleaner meldet Code {0}.') -f $r.ExitCode) }
             Step-Queue
         }
         return
@@ -4329,7 +5252,7 @@ function Add-OpOutput($Op, [string[]]$Lines) {
             if ($Op.Cancelling) { continue }
             $pct = [int]$matches[1]
             if ($pct -ge 100) { $it.ProgressValue = -1; $Op.BaseText = Get-ActionText $Op.Action 'running' }
-            else { $it.ProgressValue = $pct; $Op.BaseText = "Download … $pct %" }
+            else { $it.ProgressValue = $pct; $Op.BaseText = (T 'Download … {0} %') -f $pct }
             if (-not $Op.Stalled) { $it.StatusText = $Op.BaseText + '  ·  ' + $it.ElapsedText }
             continue
         }
@@ -4363,9 +5286,9 @@ function Watch-CurrentOp {
     if ($quiet -ge $script:StallSeconds) {
         if (-not $op.Stalled) {
             $op.Stalled = $true
-            Write-OpLog $op ('Hinweis: Seit {0} Minuten keine Ausgabe. Große Programme brauchen manchmal länger – evtl. wartet das Installationsprogramm aber auch, z. B. weil das Programm noch geöffnet ist. Der Vorgang kann über „Abbrechen“ beendet und später wiederholt werden.' -f [Math]::Max(1, [int][Math]::Round($quiet / 60)))
+            Write-OpLog $op ((T 'Hinweis: Seit {0} Minuten keine Ausgabe. Große Programme brauchen manchmal länger – evtl. wartet das Installationsprogramm aber auch, z. B. weil das Programm noch geöffnet ist. Der Vorgang kann über „Abbrechen“ beendet und später wiederholt werden.') -f [Math]::Max(1, [int][Math]::Round($quiet / 60)))
         }
-        $it.StatusText = 'Keine Rückmeldung seit {0} – evtl. Programm schließen oder abbrechen' -f (Format-Duration $quiet)
+        $it.StatusText = (T 'Keine Rückmeldung seit {0} – evtl. Programm schließen oder abbrechen') -f (Format-Duration $quiet)
         $it.StatusColor = '#9D5D00'
     } else {
         if ($op.Stalled) { $op.Stalled = $false; $it.StatusColor = '#005FB8' }
@@ -4392,9 +5315,9 @@ function Complete-Operation($Op) {
     if ($r -and $r.Killed) {
         $script:BatchCancelled++
         $it.Phase = 'cancelled'
-        $it.StatusText = 'Abgebrochen'
+        $it.StatusText = (T 'Abgebrochen')
         $it.StatusColor = '#9D5D00'
-        Write-OpLog $Op 'ABGEBROCHEN durch den Benutzer.'
+        Write-OpLog $Op (T 'ABGEBROCHEN durch den Benutzer.')
     }
     elseif ($code -in 0, 2, 1641, 3010) {
         $script:CleanupPending = $true
@@ -4402,7 +5325,7 @@ function Complete-Operation($Op) {
         switch ($Op.Action) {
             'install' {
                 if (-not $it.InstalledVersion) {
-                    if ($it.LatestVersion) { $it.InstalledVersion = $it.LatestVersion } else { $it.InstalledVersion = 'neu' }
+                    if ($it.LatestVersion) { $it.InstalledVersion = $it.LatestVersion } else { $it.InstalledVersion = (T 'neu') }
                 }
             }
             'update' {
@@ -4420,7 +5343,7 @@ function Complete-Operation($Op) {
             'adopt' {
                 if (-not $it.InstalledVersion) {
                     $it.InstalledVersion = $(if ($it.ForeignMode -eq 'register' -or -not $it.LatestVersion) { $it.ForeignVersion } else { $it.LatestVersion })
-                    if (-not $it.InstalledVersion) { $it.InstalledVersion = 'neu' }
+                    if (-not $it.InstalledVersion) { $it.InstalledVersion = (T 'neu') }
                 }
                 $it.IsForeign = $false
                 $it.RaiseForeign()
@@ -4432,21 +5355,21 @@ function Complete-Operation($Op) {
         if ($it.Key -eq 'chocolatey' -and $Op.Action -eq 'update') { Update-ChocoVersion }
         $it.Phase = 'done'
         $text = '✓ ' + (Get-ActionText $Op.Action 'done')
-        if ($code -in 1641, 3010) { $text += ' – Neustart nötig' }
+        if ($code -in 1641, 3010) { $text += ' – ' + (T 'Neustart nötig') }
         if ($duration) { $text += "  ($duration)" }
         $it.StatusText = $text
         $it.StatusColor = '#0F7B0F'
-        Write-OpLog $Op "Erfolgreich abgeschlossen (Exit-Code $code, Dauer $duration)."
+        Write-OpLog $Op ((T 'Erfolgreich abgeschlossen (Exit-Code {0}, Dauer {1}).') -f $code, $duration)
         if ($Op.Action -eq 'uninstall' -and @($Op.Output | Where-Object { $_ -match 'already been uninstalled by other means' }).Count -gt 0) {
             # Manches Paket findet sein Programm nicht (z. B. FirefoxESR 153.8): Chocolatey vergisst dann nur
             # das Paket, das Programm selbst bleibt installiert – „erfolgreich“ wäre irreführend.
-            $it.StatusText = '⚠ Nur aus Chocolatey entfernt – Programm evtl. noch installiert'
+            $it.StatusText = (T '⚠ Nur aus Chocolatey entfernt – Programm evtl. noch installiert')
             $it.StatusColor = '#9D5D00'
-            Write-OpLog $Op 'ACHTUNG: Chocolatey meldet „already uninstalled by other means“. Entfernt wurde nur der Paketeintrag, das Programm selbst ist möglicherweise noch installiert. Bitte unter Windows-Einstellungen → Apps prüfen.'
+            Write-OpLog $Op (T 'ACHTUNG: Chocolatey meldet „already uninstalled by other means“. Entfernt wurde nur der Paketeintrag, das Programm selbst ist möglicherweise noch installiert. Bitte unter Windows-Einstellungen → Apps prüfen.')
             $script:LeftBehind.Add($it.Title)
         }
         if ($r -and $r.OutputLeftOpen) {
-            Write-OpLog $Op 'Hinweis: Ein vom Installationsprogramm gestartetes Programm läuft weiter (z. B. Nextcloud). Der Vorgang ist trotzdem abgeschlossen.'
+            Write-OpLog $Op (T 'Hinweis: Ein vom Installationsprogramm gestartetes Programm läuft weiter (z. B. Nextcloud). Der Vorgang ist trotzdem abgeschlossen.')
         }
     } else {
         $script:BatchErrors++
@@ -4454,7 +5377,7 @@ function Complete-Operation($Op) {
         $it.Phase = 'error'
         $it.StatusText = '✗ ' + (Get-FailureHint $Op $code)
         $it.StatusColor = '#C42B1C'
-        Write-OpLog $Op "FEHLGESCHLAGEN (Exit-Code $code, Dauer $duration)."
+        Write-OpLog $Op ((T 'FEHLGESCHLAGEN (Exit-Code {0}, Dauer {1}).') -f $code, $duration)
     }
     # Vorher geschlossene Programme wieder starten – bzw. prüfen, ob der Installer sie mit Adminrechten gestartet hat
     if (@($Op.RestartPaths).Count -gt 0 -and $Op.Action -ne 'uninstall') {
@@ -4473,13 +5396,13 @@ function Complete-Batch {
     $reboot    = $script:RebootNeeded
     $left      = @($script:LeftBehind)
     $script:LeftBehind.Clear()
-    $parts = @((Get-CountText $ok 'Vorgang' 'Vorgänge') + ' erfolgreich')
-    if ($errors -gt 0)    { $parts += "$errors fehlgeschlagen" }
-    if ($cancelled -gt 0) { $parts += "$cancelled abgebrochen" }
-    $script:IdleStatus = 'Fertig: ' + ($parts -join ', ') + '.'
+    $parts = @(Get-CountText $ok (T '{0} Vorgang erfolgreich') (T '{0} Vorgänge erfolgreich'))
+    if ($errors -gt 0)    { $parts += (T '{0} fehlgeschlagen') -f $errors }
+    if ($cancelled -gt 0) { $parts += (T '{0} abgebrochen') -f $cancelled }
+    $script:IdleStatus = (T 'Fertig: {0}.') -f ($parts -join ', ')
     if ($script:CleanupRan) {
-        if ($script:CleanupOk) { $script:IdleStatus += ' choco-cleaner hat aufgeräumt.' }
-        else { $script:IdleStatus += ' Aufräumen mit choco-cleaner fehlgeschlagen (siehe Protokoll).' }
+        if ($script:CleanupOk) { $script:IdleStatus += ' ' + (T 'choco-cleaner hat aufgeräumt.') }
+        else { $script:IdleStatus += ' ' + (T 'Aufräumen mit choco-cleaner fehlgeschlagen (siehe Protokoll).') }
     }
     Write-Log $script:IdleStatus
     $script:BatchTotal = 0
@@ -4493,19 +5416,17 @@ function Complete-Batch {
     Update-Outdated
     if ($errors -gt 0 -and -not $script:Closing) {
         $ui.NavActivity.IsChecked = $true
-        $msg = (Get-CountText $errors 'Vorgang ist' 'Vorgänge sind') + ' fehlgeschlagen.' + "`n`n" +
-               'Die Ansicht „Aktivität“ zeigt den Grund. Dort lässt sich jeder Vorgang mit „Wiederholen“ erneut starten ' +
-               'oder über „Protokoll“ genauer ansehen.'
+        $msg = (Get-CountText $errors (T '{0} Vorgang ist fehlgeschlagen.') (T '{0} Vorgänge sind fehlgeschlagen.')) + "`n`n" +
+               (T 'Die Ansicht „Aktivität“ zeigt den Grund. Dort lässt sich jeder Vorgang mit „Wiederholen“ erneut starten oder über „Protokoll“ genauer ansehen.')
         [void](Show-Message $msg -Icon Warning -Owner $script:Window)
     }
     if ($left.Count -gt 0 -and -not $script:Closing) {
-        $msg = ('Nicht vollständig entfernt: {0}' -f ($left -join ', ')) + "`n`n" +
-               'Chocolatey hat nur den Paketeintrag gelöscht, weil das Paket sein Programm nicht gefunden hat. ' +
-               'Das Programm ist wahrscheinlich noch installiert. Bitte unter Windows-Einstellungen → Apps → Installierte Apps prüfen und dort deinstallieren.'
+        $msg = ((T 'Nicht vollständig entfernt: {0}') -f ($left -join ', ')) + "`n`n" +
+               (T 'Chocolatey hat nur den Paketeintrag gelöscht, weil das Paket sein Programm nicht gefunden hat. Das Programm ist wahrscheinlich noch installiert. Bitte unter Windows-Einstellungen → Apps → Installierte Apps prüfen und dort deinstallieren.')
         [void](Show-Message $msg -Icon Warning -Owner $script:Window)
     }
     if ($reboot) {
-        [void](Show-Message 'Mindestens ein Programm benötigt einen Neustart des Computers, damit die Installation abgeschlossen wird.' -Owner $script:Window)
+        [void](Show-Message (T 'Mindestens ein Programm benötigt einen Neustart des Computers, damit die Installation abgeschlossen wird.') -Owner $script:Window)
     }
 }
 
@@ -4540,9 +5461,10 @@ function Invoke-CardButton($E) {
         'retry'   { Invoke-Retry $item }
         'log'     { Show-ItemLog $item }
         'more'    { Show-ItemMenu $item $btn }
+        'details' { Show-PackageDetails $item }
         'repair'  { Add-Operation 'repair' $item }
         'uninstall' {
-            $q = 'Soll "{0}" wirklich von diesem Computer entfernt werden?' -f $item.Title
+            $q = (T 'Soll „{0}“ wirklich von diesem Computer entfernt werden?') -f $item.Title
             if ((Show-Message $q -Buttons YesNo -Icon Question -Owner $script:Window) -eq 'Yes') { Add-Operation 'uninstall' $item }
         }
     }
@@ -4576,7 +5498,7 @@ function Get-ConOpEntry($Op, [bool]$Held, $Old) {
         if ($Op.ArgsOverride) { $e.Command = 'choco ' + $Op.ArgsOverride; $Op.ArgsOverride = $null }   # Änderung aus der Auswahl
         $Op.Entry = $e
     } else { $e.Original = $cmd }
-    $state = $(if ($Held) { 'wartet auf „Ausführen“' } else { 'in der Warteschlange' })
+    $state = $(if ($Held) { T 'wartet auf „Ausführen“' } else { T 'in der Warteschlange' })
     $e.Info = (Get-ActionText $Op.Action 'title') + ' · ' + $state
     return $e
 }
@@ -4603,7 +5525,7 @@ function Sync-ConsoleEntries([switch]$Reset) {
             $e.Item = $it
             $e.Action = $act
         } else { $e.Original = $cmd; $e.RefreshInclude() }
-        $e.Info = 'angehakt · ' + (Get-ActionText $act 'title')
+        $e.Info = (T 'angehakt') + ' · ' + (Get-ActionText $act 'title')
         $list.Add($e)
     }
     # Sammlung angleichen – vorhandene Einträge bleiben erhalten (samt Eingaben)
@@ -4626,16 +5548,16 @@ function Update-ConsoleState {
         if ($e.IsEdited) { $nEdited++ }
     }
     if ($script:ConEntries.Count -eq 0) {
-        $t = 'Keine wartenden Befehle. Hier erscheinen die choco-Befehle für angehakte Programme und für Vorgänge in der Warteschlange.'
-        if (-not $script:ConHold) { $t += ' Mit „Vor dem Start hier anhalten“ startet nichts, bevor Sie auf „Ausführen“ klicken.' }
+        $t = T 'Keine wartenden Befehle. Hier erscheinen die choco-Befehle für angehakte Programme und für Vorgänge in der Warteschlange.'
+        if (-not $script:ConHold) { $t += ' ' + (T 'Mit „Vor dem Start hier anhalten“ startet nichts, bevor Sie auf „Ausführen“ klicken.') }
     } else {
-        $t = 'Häkchen = wird ausgeführt. Befehle lassen sich vor dem Start ändern (gelb = geändert, rot = ungültig).'
-        if ($nHeld -gt 0) { $t += ' ' + (Get-CountText $nHeld 'Vorgang wartet' 'Vorgänge warten') + ' auf „Ausführen“.' }
+        $t = T 'Häkchen = wird ausgeführt. Befehle lassen sich vor dem Start ändern (gelb = geändert, rot = ungültig).'
+        if ($nHeld -gt 0) { $t += ' ' + (Get-CountText $nHeld (T '{0} Vorgang wartet auf „Ausführen“.') (T '{0} Vorgänge warten auf „Ausführen“.')) }
     }
     if ($ui.ConPendingHint.Text -ne $t) { $ui.ConPendingHint.Text = $t }
     $run = ''
-    if ($script:CurrentOp) { $run = 'Läuft gerade:  choco ' + $script:CurrentOp.Args }
-    elseif ($script:ConRunner) { $run = 'Läuft gerade:  ' + $script:ConCommand }
+    if ($script:CurrentOp) { $run = (T 'Läuft gerade:') + '  choco ' + $script:CurrentOp.Args }
+    elseif ($script:ConRunner) { $run = (T 'Läuft gerade:') + '  ' + $script:ConCommand }
     if ($ui.ConRunningText.Text -ne $run) { $ui.ConRunningText.Text = $run }
     $ui.BtnConRun.IsEnabled = (($nHeld + $nSel) -gt 0)
     $ui.BtnConDiscard.IsEnabled = ($script:ConEntries.Count -gt 0)
@@ -4649,8 +5571,8 @@ function Invoke-ConsoleRelease {
     Sync-ConsoleEntries
     $bad = @($script:ConEntries | Where-Object { $_.Include -and $_.IsEdited -and -not $_.IsValid })
     if ($bad.Count -gt 0) {
-        $q = 'Diese Befehle sind ungültig – sie müssen mit „choco“ beginnen:' + "`n`n" + (($bad | ForEach-Object { $_.Title + ':  ' + $_.Command }) -join "`n") + "`n`n" +
-             'Eigene PowerShell-Befehle bitte unten in der Konsole eingeben. Häkchen entfernen oder „Änderungen zurücksetzen“, um ohne sie fortzufahren.'
+        $q = (T 'Diese Befehle sind ungültig – sie müssen mit „choco“ beginnen:') + "`n`n" + (($bad | ForEach-Object { $_.Title + ':  ' + $_.Command }) -join "`n") + "`n`n" +
+             (T 'Eigene PowerShell-Befehle bitte unten in der Konsole eingeben. Häkchen entfernen oder „Änderungen zurücksetzen“, um ohne sie fortzufahren.')
         [void](Show-Message $q -Icon Warning -Owner $script:Window)
         return
     }
@@ -4674,9 +5596,9 @@ function Clear-ConsolePending {
     $sel = @($script:ConEntries | Where-Object { -not $_.Op -and $_.Item -and $_.Item.IsSelected })
     if ($ops.Count + $sel.Count -gt 0) {
         $parts = @()
-        if ($ops.Count -gt 0) { $parts += (Get-CountText $ops.Count 'wartender Vorgang wird entfernt' 'wartende Vorgänge werden entfernt') }
-        if ($sel.Count -gt 0) { $parts += (Get-CountText $sel.Count 'angehaktes Programm wird abgewählt' 'angehakte Programme werden abgewählt') }
-        $q = 'Alle Befehle unter „Als Nächstes“ verwerfen?' + "`n`n" + ($parts -join "`n") + "`n`n" + 'Ein gerade laufender Vorgang läuft weiter.'
+        if ($ops.Count -gt 0) { $parts += (Get-CountText $ops.Count (T '{0} wartender Vorgang wird entfernt') (T '{0} wartende Vorgänge werden entfernt')) }
+        if ($sel.Count -gt 0) { $parts += (Get-CountText $sel.Count (T '{0} angehaktes Programm wird abgewählt') (T '{0} angehakte Programme werden abgewählt')) }
+        $q = (T 'Alle Befehle unter „Als Nächstes“ verwerfen?') + "`n`n" + ($parts -join "`n") + "`n`n" + (T 'Ein gerade laufender Vorgang läuft weiter.')
         if ((Show-Message $q -Buttons YesNo -Icon Question -Owner $script:Window) -ne 'Yes') { return }
         foreach ($o in $ops) { Stop-Operation $o.Item -NoConfirm }
         foreach ($e in $sel) { $e.Item.IsSelected = $false }
@@ -4697,9 +5619,9 @@ function Set-ConsoleHold([bool]$On) {
     if ($script:ConHold -eq $On) { return }
     $script:ConHold = $On
     Save-Settings
-    if ($On) { Write-Log 'Konsole: Vorgänge starten ab jetzt erst nach „Ausführen“.' }
+    if ($On) { Write-Log (T 'Konsole: Vorgänge starten ab jetzt erst nach „Ausführen“.') }
     elseif ($script:HeldOps.Count -gt 0) {
-        $q = (Get-CountText $script:HeldOps.Count 'Vorgang wartet' 'Vorgänge warten') + ' noch auf „Ausführen“. Jetzt ausführen?'
+        $q = Get-CountText $script:HeldOps.Count (T '{0} Vorgang wartet noch auf „Ausführen“. Jetzt ausführen?') (T '{0} Vorgänge warten noch auf „Ausführen“. Jetzt ausführen?')
         if ((Show-Message $q -Buttons YesNo -Icon Question -Owner $script:Window) -eq 'Yes') { Invoke-ConsoleRelease }
     }
     if ($script:CurrentView -eq 'console') { Update-ConsoleState }
@@ -4713,9 +5635,9 @@ function Invoke-ConsoleCommand([string]$Text) {
     $script:ConHistIndex = $script:ConHistory.Count
     $nl = [Environment]::NewLine
     if ($cmd -match '^(?i)(cls|clear|clear-host)$') { $ui.ConInput.Text = ''; $ui.ConOut.Clear(); return }
-    if ($script:ConRunner) { Add-LogText ('Es läuft noch ein Befehl – bitte warten oder „Abbrechen“.' + $nl); return }
+    if ($script:ConRunner) { Add-LogText ((T 'Es läuft noch ein Befehl – bitte warten oder „Abbrechen“.') + $nl); return }
     if ($script:CurrentOp -or $script:Preparing -or $script:CleanupRunning -or $script:AutoRunning -or $script:BootstrapRunning) {
-        Add-LogText ('PS> ' + $cmd + $nl + 'Das Software-Center arbeitet gerade (siehe Statuszeile). Eigene Befehle bitte danach ausführen – sonst kommen sich zwei choco-Aufrufe in die Quere.' + $nl)
+        Add-LogText ('PS> ' + $cmd + $nl + (T 'Das Software-Center arbeitet gerade (siehe Statuszeile). Eigene Befehle bitte danach ausführen – sonst kommen sich zwei choco-Aufrufe in die Quere.') + $nl)
         return
     }
     $ui.ConInput.Text = ''
@@ -4723,20 +5645,22 @@ function Invoke-ConsoleCommand([string]$Text) {
     $note = ''
     if ($run -match '^(?i)\s*choco(\.exe)?\s+(install|upgrade|uninstall)\b' -and $run -notmatch '(?i)\s(-y|--yes|--confirm)\b') {
         $run += ' -y'
-        $note = '(-y ergänzt: Rückfragen von choco lassen sich in der Konsole nicht beantworten)'
+        $note = T '(-y ergänzt: Rückfragen von choco lassen sich in der Konsole nicht beantworten)'
     }
     Write-Log ''
-    Write-Log ('Konsole> ' + $run)
+    Write-Log ((T 'Konsole>') + ' ' + $run)
     if ($note) { Add-LogText ($note + $nl) }
     # Alle Ausgabekanäle als Text zusammenführen (sonst schreibt PowerShell Fehler als CLIXML), Syntaxfehler abfangen
+    $errP  = ((T 'FEHLER:') + ' ').Replace("'", "''")
+    $warnP = ((T 'WARNUNG:') + ' ').Replace("'", "''")
     $wrapper = @(
         '$ProgressPreference = ''SilentlyContinue'''
         $(if ($script:Choco) { 'Set-Alias -Name choco -Value ''' + $script:Choco.Replace("'", "''") + '''' })
         'try {'
         '    $sb = [scriptblock]::Create(''' + $run.Replace("'", "''") + ''')'
         '    & $sb *>&1 | ForEach-Object {'
-        '        if ($_ -is [System.Management.Automation.ErrorRecord]) { ''FEHLER: '' + $_.ToString() }'
-        '        elseif ($_ -is [System.Management.Automation.WarningRecord]) { ''WARNUNG: '' + $_.Message }'
+        '        if ($_ -is [System.Management.Automation.ErrorRecord]) { ''' + $errP + ''' + $_.ToString() }'
+        '        elseif ($_ -is [System.Management.Automation.WarningRecord]) { ''' + $warnP + ''' + $_.Message }'
         '        elseif ($_ -is [System.Management.Automation.VerboseRecord] -or $_ -is [System.Management.Automation.DebugRecord]) { $_.Message }'
         '        elseif ($_ -is [System.Management.Automation.InformationRecord]) { [string]$_.MessageData }'
         '        else { $_ }'
@@ -4744,14 +5668,14 @@ function Invoke-ConsoleCommand([string]$Text) {
         '    if ($LASTEXITCODE) { exit $LASTEXITCODE }'
         '} catch {'
         '    $x = $_.Exception; if ($x.InnerException) { $x = $x.InnerException }'
-        '    ''FEHLER: '' + $x.Message'
+        '    ''' + $errP + ''' + $x.Message'
         '    exit 1'
         '}'
     ) -join "`n"
     $b64 = [Convert]::ToBase64String([System.Text.Encoding]::Unicode.GetBytes($wrapper))
     $r = New-Object ChocoGui.ProcRunner
     if (-not $r.Start($PsExe, ('-NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand ' + $b64), $null)) {
-        Add-LogText ('FEHLER: PowerShell konnte nicht gestartet werden: ' + $r.StartError + $nl)
+        Add-LogText (((T 'FEHLER: PowerShell konnte nicht gestartet werden: {0}') -f $r.StartError) + $nl)
         return
     }
     $script:ConRunner = $r
@@ -4763,12 +5687,13 @@ function Watch-ConsoleRun {
     $r = $script:ConRunner
     if (-not $r) { return }
     $finished = $r.IsFinished
-    $lines = @($r.Drain(800) | Where-Object { $_ -notmatch '^(FEHLER: )?(#< CLIXML|<Objs Version=)' })
+    $skip = '^(' + [regex]::Escape($r.ErrorPrefix) + ')?(#< CLIXML|<Objs Version=)'
+    $lines = @($r.Drain(800) | Where-Object { $_ -notmatch $skip })
     if ($lines.Count -gt 0) { Add-LogText (($lines -join [Environment]::NewLine) + [Environment]::NewLine) }
     if (-not $finished) { return }
     $script:ConRunner = $null
-    $res = $(if ($r.Killed) { 'abgebrochen' } else { 'Exit-Code ' + $r.ExitCode })
-    Write-Log ('Konsole: fertig ({0}, Dauer {1}).' -f $res, (Format-Duration $r.SecondsRunning))
+    $res = $(if ($r.Killed) { T 'abgebrochen' } else { 'Exit-Code ' + $r.ExitCode })
+    Write-Log ((T 'Konsole: fertig ({0}, Dauer {1}).') -f $res, (Format-Duration $r.SecondsRunning))
     if ($script:ConCommand -match '(?i)\bchoco') { Update-Installed; Update-Outdated }   # Stand kann sich geändert haben
     if ($script:CurrentView -eq 'console') { Update-ConsoleState }
     Step-Queue
@@ -4776,7 +5701,7 @@ function Watch-ConsoleRun {
 
 function Stop-ConsoleCommand {
     if (-not $script:ConRunner) { return }
-    Add-LogText ('Abbruch angefordert – beende den Befehl samt gestarteter Programme …' + [Environment]::NewLine)
+    Add-LogText ((T 'Abbruch angefordert – beende den Befehl samt gestarteter Programme …') + [Environment]::NewLine)
     $script:ConRunner.Kill()
 }
 #endregion
@@ -4798,62 +5723,63 @@ function Show-View([string]$Name) {
     if ($script:Filters.ContainsKey($Name)) {
         $ui.FilterRow.Visibility = 'Visible'
         $ui.SysSwitchPanel.Visibility = $(if ($Name -in 'installed', 'updates') { 'Visible' } else { 'Collapsed' })
-        $ui.FilterBox.Tag = @{ recommended = 'Empfohlene Programme filtern …'; installed = 'Installierte Programme filtern …'; updates = 'Updates filtern …' }[$Name]
+        $ui.FilterBox.Tag = @{ recommended = (T 'Empfohlene Programme filtern …'); installed = (T 'Installierte Programme filtern …'); updates = (T 'Updates filtern …') }[$Name]
         $script:SuppressFilter = $true
         try { $ui.FilterBox.Text = $script:Filters[$Name] } finally { $script:SuppressFilter = $false }
     }
     switch ($Name) {
         'recommended' {
-            $ui.ViewTitle.Text = 'Empfohlene Programme'
+            $ui.ViewTitle.Text = (T 'Empfohlene Programme')
             $ui.ViewSubtitle.Text = $script:RecSubtitle
             $ui.BtnSelectRecommended.Visibility = 'Visible'
             $basic = @($script:RecList | Where-Object { $_.Preselect })
             if ($basic.Count -gt 0) {
                 $ui.BtnSelectBasic.Visibility = 'Visible'
-                $ui.BtnSelectBasic.ToolTip = 'Hakt die Grundausstattung an (nur was noch fehlt): ' + (($basic | ForEach-Object { $_.Title }) -join ', ') + "`n" + 'Installiert wird erst mit „Ausgewählte installieren“.'
+                $ui.BtnSelectBasic.ToolTip = ((T 'Hakt die Grundausstattung an (nur was noch fehlt): {0}') -f (($basic | ForEach-Object { $_.Title }) -join ', ')) + "`n" + (T 'Installiert wird erst mit „Ausgewählte installieren“.')
             }
         }
         'adopt' {
-            $ui.ViewTitle.Text = 'Umstieg'
-            $ui.ViewSubtitle.Text = 'Programme, die ohne Software-Center installiert wurden. „Übernehmen“ stellt sie auf Chocolatey um: Sie bekommen dann Updates über das Software-Center. Einstellungen und Daten bleiben erhalten.'
+            $ui.ViewTitle.Text = (T 'Umstieg')
+            $ui.ViewSubtitle.Text = (T 'Programme, die ohne Software-Center installiert wurden. „Übernehmen“ stellt sie auf Chocolatey um: Sie bekommen dann Updates über das Software-Center. Einstellungen und Daten bleiben erhalten.')
             $ui.PkgList.ItemsSource = $script:ForeignList
             $ui.BtnAdoptAll.Visibility = 'Visible'
             $ui.BtnReload.Visibility = 'Visible'
         }
         'settings' {
-            $ui.ViewTitle.Text = 'Einstellungen'
-            $ui.ViewSubtitle.Text = 'Automatische Updates gelten für diesen Computer, die Anzeige für Ihr Benutzerkonto.'
+            $ui.ViewTitle.Text = (T 'Einstellungen')
+            $ui.ViewSubtitle.Text = (T 'Automatische Updates und die Installation gelten für diesen Computer, Anzeige und Sprache für Ihr Benutzerkonto.')
             Update-AutoUI
             Update-AutoTaskInfo
+            Update-InstallUI
         }
         'search' {
-            $ui.ViewTitle.Text = 'Programme suchen'
-            $ui.ViewSubtitle.Text = 'Durchsucht den Chocolatey-Katalog mit über 10.000 Programmen.'
+            $ui.ViewTitle.Text = (T 'Programme suchen')
+            $ui.ViewSubtitle.Text = (T 'Durchsucht den Chocolatey-Katalog mit über 10.000 Programmen.')
             $ui.PkgList.ItemsSource = $script:SearchList
             $ui.SearchRow.Visibility = 'Visible'
             [void]$ui.SearchBox.Dispatcher.BeginInvoke([System.Windows.Threading.DispatcherPriority]::Input, [Action]{ [void]$ui.SearchBox.Focus() })
         }
         'installed' {
-            $ui.ViewTitle.Text = 'Installierte Programme'
-            $ui.ViewSubtitle.Text = 'Alle Programme auf diesem Computer, die über Chocolatey verwaltet werden.'
+            $ui.ViewTitle.Text = (T 'Installierte Programme')
+            $ui.ViewSubtitle.Text = (T 'Alle Programme auf diesem Computer, die über Chocolatey verwaltet werden.')
             $ui.PkgList.ItemsSource = $script:InstalledView
             $ui.BtnReload.Visibility = 'Visible'
         }
         'updates' {
-            $ui.ViewTitle.Text = 'Updates'
+            $ui.ViewTitle.Text = (T 'Updates')
             $ui.PkgList.ItemsSource = $script:UpdateView
             $ui.BtnReload.Visibility = 'Visible'
             $ui.BtnUpdateAll.Visibility = 'Visible'
         }
         'activity' {
-            $ui.ViewTitle.Text = 'Aktivität'
+            $ui.ViewTitle.Text = (T 'Aktivität')
             $ui.BtnRetryFailed.Visibility = 'Visible'
             $ui.BtnClearFinished.Visibility = 'Visible'
             $ui.BtnCancelAll.Visibility = 'Visible'
         }
         'console' {
-            $ui.ViewTitle.Text = 'Konsole'
-            $ui.ViewSubtitle.Text = 'Für Profis: die choco-Befehle, die als Nächstes laufen – vor dem Start ändern oder abwählen. Unten lassen sich eigene PowerShell-Befehle ausführen (mit Administratorrechten, werden protokolliert).'
+            $ui.ViewTitle.Text = (T 'Konsole')
+            $ui.ViewSubtitle.Text = (T 'Für Profis: die choco-Befehle, die als Nächstes laufen – vor dem Start ändern oder abwählen. Unten lassen sich eigene PowerShell-Befehle ausführen (mit Administratorrechten, werden protokolliert).')
             Sync-ConsoleEntries -Reset
             Update-ConsoleState
             [void]$ui.ConInput.Dispatcher.BeginInvoke([System.Windows.Threading.DispatcherPriority]::Input, [Action]{ [void]$ui.ConInput.Focus(); $ui.ConOut.ScrollToEnd() })
@@ -4890,13 +5816,12 @@ function Update-Counts {
     $ui.UpdatesBadge.Visibility = $(if ($u -gt 0) { 'Visible' } else { 'Collapsed' })
     $ui.BtnUpdateAll.IsEnabled = $canAll
     if ($script:CurrentView -eq 'updates') {
-        if (-not $script:OutdatedLoaded) { $t = 'Es wird geprüft, ob neuere Versionen verfügbar sind …' }
-        elseif ($script:OutdatedRunning) { $t = 'Wird erneut geprüft …' }
-        elseif ($u -eq 0) { $t = 'Alle Programme sind auf dem neuesten Stand.' }
-        elseif ($u -eq 1) { $t = 'Für 1 Programm ist ein Update verfügbar.' }
-        else { $t = "Für $u Programme sind Updates verfügbar." }
+        if (-not $script:OutdatedLoaded) { $t = T 'Es wird geprüft, ob neuere Versionen verfügbar sind …' }
+        elseif ($script:OutdatedRunning) { $t = T 'Wird erneut geprüft …' }
+        elseif ($u -eq 0) { $t = T 'Alle Programme sind auf dem neuesten Stand.' }
+        else { $t = Get-CountText $u (T 'Für {0} Programm ist ein Update verfügbar.') (T 'Für {0} Programme sind Updates verfügbar.') }
         if ($script:OutdatedLoaded -and $script:PinnedUpdates -gt 0) {
-            $t += ' ' + (Get-CountText $script:PinnedUpdates 'Programm ist' 'Programme sind') + ' von Updates ausgenommen.'
+            $t += ' ' + (Get-CountText $script:PinnedUpdates (T '{0} Programm ist von Updates ausgenommen.') (T '{0} Programme sind von Updates ausgenommen.'))
         }
         if ($ui.ViewSubtitle.Text -ne $t) { $ui.ViewSubtitle.Text = $t }
     }
@@ -4910,8 +5835,8 @@ function Update-Counts {
     # Hinweis neben dem Systemkomponenten-Schalter
     $h = ''
     if (-not $script:ShowSystem) {
-        if ($script:CurrentView -eq 'installed' -and $script:HiddenInstalled -gt 0) { $h = "($($script:HiddenInstalled) ausgeblendet)" }
-        if ($script:CurrentView -eq 'updates' -and $script:HiddenUpdates -gt 0) { $h = '(' + (Get-CountText $script:HiddenUpdates 'Update' 'Updates') + ' ausgeblendet)' }
+        if ($script:CurrentView -eq 'installed' -and $script:HiddenInstalled -gt 0) { $h = (T '({0} ausgeblendet)') -f $script:HiddenInstalled }
+        if ($script:CurrentView -eq 'updates' -and $script:HiddenUpdates -gt 0) { $h = Get-CountText $script:HiddenUpdates (T '({0} Update ausgeblendet)') (T '({0} Updates ausgeblendet)') }
     }
     if ($ui.SysHiddenText.Text -ne $h) { $ui.SysHiddenText.Text = $h }
 
@@ -4949,13 +5874,13 @@ function Update-Counts {
     $ui.BtnClearFinished.IsEnabled = $canClear
     $ui.BtnCancelAll.IsEnabled = ($nBusy -gt 0)
     if ($script:CurrentView -eq 'activity') {
-        if ($script:ActivityList.Count -eq 0) { $t = 'Installationen, Updates und Deinstallationen dieser Sitzung.' }
+        if ($script:ActivityList.Count -eq 0) { $t = T 'Installationen, Updates und Deinstallationen dieser Sitzung.' }
         else {
             $parts = @()
-            if ($nBusy -gt 0)   { $parts += "$nBusy laufend oder wartend" }
-            if ($nOk -gt 0)     { $parts += "$nOk erfolgreich" }
-            if ($nErr -gt 0)    { $parts += "$nErr fehlgeschlagen" }
-            if ($nCancel -gt 0) { $parts += "$nCancel abgebrochen" }
+            if ($nBusy -gt 0)   { $parts += (T '{0} laufend oder wartend') -f $nBusy }
+            if ($nOk -gt 0)     { $parts += (T '{0} erfolgreich') -f $nOk }
+            if ($nErr -gt 0)    { $parts += (T '{0} fehlgeschlagen') -f $nErr }
+            if ($nCancel -gt 0) { $parts += (T '{0} abgebrochen') -f $nCancel }
             $t = ($parts -join '  ·  ')
         }
         if ($ui.ViewSubtitle.Text -ne $t) { $ui.ViewSubtitle.Text = $t }
@@ -4972,51 +5897,51 @@ function Update-EmptyState {
     switch ($script:CurrentView) {
         'recommended' {
             if (-not $script:Choco -and -not $script:BootstrapRunning -and $script:Initialized) {
-                $show = $true; $icon = 0xE7BA; $text = 'Chocolatey ist nicht installiert. Bitte das Software-Center neu starten und die Installation bestätigen.'
+                $show = $true; $icon = 0xE7BA; $text = T 'Chocolatey ist nicht installiert. Bitte das Software-Center neu starten und die Installation bestätigen.'
             } elseif ($script:RecList.Count -eq 0) {
-                $show = $true; $icon = 0xE734; $text = "Es sind noch keine empfohlenen Programme eingetragen.`nDie Auswahl wird in der Datei programme.json festgelegt."
+                $show = $true; $icon = 0xE734; $text = (T 'Es sind noch keine empfohlenen Programme eingetragen.') + "`n" + (T 'Die Auswahl wird in der Datei programme.json festgelegt.')
             } elseif ($script:RecGroups.Count -eq 0) {
-                $show = $true; $icon = 0xE721; $text = 'Kein empfohlenes Programm passt zum Filter.'
+                $show = $true; $icon = 0xE721; $text = T 'Kein empfohlenes Programm passt zum Filter.'
             }
         }
         'search' {
-            if ($script:SearchBusy) { $show = $true; $icon = 0xE721; $prog = $true; $text = 'Suche nach "' + $script:LastSearch + '" …' }
+            if ($script:SearchBusy) { $show = $true; $icon = 0xE721; $prog = $true; $text = (T 'Suche nach „{0}“ …') -f $script:LastSearch }
             elseif ($script:SearchList.Count -eq 0) {
                 $show = $true; $icon = 0xE721
-                if ($script:LastSearch) { $text = 'Keine Programme zu "' + $script:LastSearch + '" gefunden.' }
-                else { $text = 'Geben Sie oben einen Suchbegriff ein, z. B. "Zoom", "PDF" oder "Python".' }
+                if ($script:LastSearch) { $text = (T 'Keine Programme zu „{0}“ gefunden.') -f $script:LastSearch }
+                else { $text = T 'Geben Sie oben einen Suchbegriff ein, z. B. „Zoom“, „PDF“ oder „Python“.' }
             }
         }
         'installed' {
-            if (-not $script:InstalledLoaded) { $show = $true; $icon = 0xE71D; $prog = $true; $text = 'Installierte Programme werden ermittelt …' }
+            if (-not $script:InstalledLoaded) { $show = $true; $icon = 0xE71D; $prog = $true; $text = T 'Installierte Programme werden ermittelt …' }
             elseif ($script:InstalledView.Count -eq 0) {
                 $show = $true; $icon = 0xE71D
-                if ($script:Filters['installed']) { $text = 'Kein installiertes Programm passt zum Filter.' }
-                elseif ($script:HiddenInstalled -gt 0) { $text = 'Es sind nur Systemkomponenten installiert.' + "`n" + 'Sie werden mit dem Schalter „Systemkomponenten anzeigen“ eingeblendet.' }
-                else { $text = 'Es sind noch keine Programme über Chocolatey installiert.' }
+                if ($script:Filters['installed']) { $text = T 'Kein installiertes Programm passt zum Filter.' }
+                elseif ($script:HiddenInstalled -gt 0) { $text = (T 'Es sind nur Systemkomponenten installiert.') + "`n" + (T 'Sie werden mit dem Schalter „Systemkomponenten anzeigen“ eingeblendet.') }
+                else { $text = T 'Es sind noch keine Programme über Chocolatey installiert.' }
             }
         }
         'updates' {
-            if (-not $script:OutdatedLoaded) { $show = $true; $icon = 0xE895; $prog = $true; $text = "Suche nach Updates …`nDas kann ein bis zwei Minuten dauern." }
+            if (-not $script:OutdatedLoaded) { $show = $true; $icon = 0xE895; $prog = $true; $text = (T 'Suche nach Updates …') + "`n" + (T 'Das kann ein bis zwei Minuten dauern.') }
             elseif ($script:UpdateList.Count -eq 0) {
-                $show = $true; $icon = 0xE73E; $text = 'Alle Programme sind auf dem neuesten Stand.'
+                $show = $true; $icon = 0xE73E; $text = T 'Alle Programme sind auf dem neuesten Stand.'
                 if ($script:HiddenUpdates -gt 0 -and -not $script:ShowSystem) {
-                    $text += "`n" + (Get-CountText $script:HiddenUpdates 'Update für Systemkomponenten ist' 'Updates für Systemkomponenten sind') + ' ausgeblendet.'
+                    $text += "`n" + (Get-CountText $script:HiddenUpdates (T '{0} Update für Systemkomponenten ist ausgeblendet.') (T '{0} Updates für Systemkomponenten sind ausgeblendet.'))
                 }
             }
-            elseif ($script:UpdateView.Count -eq 0) { $show = $true; $icon = 0xE721; $text = 'Kein Update passt zum Filter.' }
+            elseif ($script:UpdateView.Count -eq 0) { $show = $true; $icon = 0xE721; $text = T 'Kein Update passt zum Filter.' }
         }
         'adopt' {
-            if ($script:ForeignRunning -and $script:ForeignList.Count -eq 0) { $show = $true; $icon = 0xE8AB; $prog = $true; $text = 'Suche nach Programmen, die ohne Software-Center installiert wurden …' }
+            if ($script:ForeignRunning -and $script:ForeignList.Count -eq 0) { $show = $true; $icon = 0xE8AB; $prog = $true; $text = T 'Suche nach Programmen, die ohne Software-Center installiert wurden …' }
             elseif ($script:ForeignList.Count -eq 0) {
                 $show = $true; $icon = 0xE73E
-                $text = "Alles erledigt: Es wurden keine bekannten Programme gefunden, die ohne Software-Center installiert sind.`nProgramme aus dem Microsoft Store und unbekannte Programme bleiben unverändert."
+                $text = (T 'Alles erledigt: Es wurden keine bekannten Programme gefunden, die ohne Software-Center installiert sind.') + "`n" + (T 'Programme aus dem Microsoft Store und unbekannte Programme bleiben unverändert.')
             }
         }
         'activity' {
             if ($script:ActivityList.Count -eq 0) {
                 $show = $true; $icon = 0xE81C
-                $text = "Noch keine Vorgänge.`nInstallationen, Updates und Deinstallationen erscheinen hier – mit Laufzeit, Protokoll und der Möglichkeit, sie abzubrechen oder zu wiederholen."
+                $text = (T 'Noch keine Vorgänge.') + "`n" + (T 'Installationen, Updates und Deinstallationen erscheinen hier – mit Laufzeit, Protokoll und der Möglichkeit, sie abzubrechen oder zu wiederholen.')
             }
         }
     }
@@ -5044,34 +5969,34 @@ function Update-SelectionBar {
     $n = $nNew + $nUpd
     if ($n -eq 0) { $ui.SelectionBar.Visibility = 'Collapsed'; return }
     $ui.SelectionBar.Visibility = 'Visible'
-    $ui.SelectionText.Text = (Get-CountText $n 'Programm' 'Programme') + ' ausgewählt'
-    if ($nUpd -eq 0) { $ui.BtnRunSelection.Content = 'Ausgewählte installieren' }
-    elseif ($nNew -eq 0) { $ui.BtnRunSelection.Content = 'Ausgewählte aktualisieren' }
-    else { $ui.BtnRunSelection.Content = 'Installieren und aktualisieren' }
+    $ui.SelectionText.Text = Get-CountText $n (T '{0} Programm ausgewählt') (T '{0} Programme ausgewählt')
+    if ($nUpd -eq 0) { $ui.BtnRunSelection.Content = (T 'Ausgewählte installieren') }
+    elseif ($nNew -eq 0) { $ui.BtnRunSelection.Content = (T 'Ausgewählte aktualisieren') }
+    else { $ui.BtnRunSelection.Content = (T 'Installieren und aktualisieren') }
 }
 
 function Update-StatusBar {
     $busy = $true
     if ($script:CurrentOp) {
         $op = $script:CurrentOp
-        $verb = $(if ($op.Cancelling) { 'Breche ab:' } else { Get-ActionText $op.Action 'verb' })
-        $text = '{0} {1} … ({2} von {3})  ·  {4}' -f $verb, $op.Item.Title, ($script:BatchDone + 1), $script:BatchTotal, $op.Item.ElapsedText
-        if ($op.Stalled) { $text += '  ·  keine Rückmeldung' }
+        $verb = $(if ($op.Cancelling) { T 'Breche ab:' } else { Get-ActionText $op.Action 'verb' })
+        $text = ((T '{0} {1} … ({2} von {3})') -f $verb, $op.Item.Title, ($script:BatchDone + 1), $script:BatchTotal) + '  ·  ' + $op.Item.ElapsedText
+        if ($op.Stalled) { $text += '  ·  ' + (T 'keine Rückmeldung') }
     }
-    elseif ($script:ConRunner)       { $text = 'Konsole: ' + $script:ConCommand + '  ·  ' + (Format-Duration $script:ConRunner.SecondsRunning) }
-    elseif ($script:Preparing)       { $text = 'Prüfe, ob Programme geöffnet sind …' }
+    elseif ($script:ConRunner)       { $text = (T 'Konsole:') + ' ' + $script:ConCommand + '  ·  ' + (Format-Duration $script:ConRunner.SecondsRunning) }
+    elseif ($script:Preparing)       { $text = T 'Prüfe, ob Programme geöffnet sind …' }
     elseif ($script:AutoRunning) {
-        $text = 'Automatische Updates laufen gerade im Hintergrund …'
-        if ($script:OpQueue.Count -gt 0) { $text += ' Ihre Aufträge starten danach.' }
+        $text = T 'Automatische Updates laufen gerade im Hintergrund …'
+        if ($script:OpQueue.Count -gt 0) { $text += ' ' + (T 'Ihre Aufträge starten danach.') }
     }
-    elseif ($script:CleanupRunning)  { $text = 'Räume auf (choco-cleaner) …' }
-    elseif ($script:BootstrapRunning) { $text = 'Chocolatey wird installiert …' }
-    elseif ($script:ListRunning -and -not $script:InstalledLoaded) { $text = 'Ermittle installierte Programme …' }
-    elseif ($script:OutdatedRunning) { $text = 'Suche nach Updates …' }
-    elseif ($script:SearchBusy)      { $text = 'Suche …' }
+    elseif ($script:CleanupRunning)  { $text = T 'Räume auf (choco-cleaner) …' }
+    elseif ($script:BootstrapRunning) { $text = T 'Chocolatey wird installiert …' }
+    elseif ($script:ListRunning -and -not $script:InstalledLoaded) { $text = T 'Ermittle installierte Programme …' }
+    elseif ($script:OutdatedRunning) { $text = T 'Suche nach Updates …' }
+    elseif ($script:SearchBusy)      { $text = T 'Suche …' }
     else {
         $busy = $false; $text = $script:IdleStatus
-        if ($script:HeldOps.Count -gt 0) { $text = (Get-CountText $script:HeldOps.Count 'Vorgang wartet' 'Vorgänge warten') + ' in der Konsole auf „Ausführen“.' }
+        if ($script:HeldOps.Count -gt 0) { $text = Get-CountText $script:HeldOps.Count (T '{0} Vorgang wartet in der Konsole auf „Ausführen“.') (T '{0} Vorgänge warten in der Konsole auf „Ausführen“.') }
     }
     if ($ui.StatusText.Text -ne $text) { $ui.StatusText.Text = $text }
     $vis = $(if ($busy) { 'Visible' } else { 'Collapsed' })
@@ -5131,30 +6056,30 @@ function Update-AutoUI {
         $ui.BtnAutoApply.IsEnabled = $script:AutoDirty -and -not $script:AutoApplying
         $ui.BtnAutoRunNow.IsEnabled = $exists -and -not $script:AutoRunning -and -not $script:AutoDirty -and -not $script:AutoApplying
 
-        $de = [System.Globalization.CultureInfo]'de-DE'
-        if ($script:AutoApplying) { $state = 'Wird eingerichtet …' }
-        elseif ($null -eq $script:AutoTask) { $state = 'Wird geprüft …' }
-        elseif ($script:AutoRunning) { $state = 'Läuft gerade …' }
+        if ($script:AutoApplying) { $state = T 'Wird eingerichtet …' }
+        elseif ($null -eq $script:AutoTask) { $state = T 'Wird geprüft …' }
+        elseif ($script:AutoRunning) { $state = T 'Läuft gerade …' }
         elseif ($exists) {
-            $state = 'Eingeschaltet'
+            $state = T 'Eingeschaltet'
             $next = $script:AutoTask.NextRun
-            if ($next -and ([datetime]$next).Year -gt 2000) { $state += ' – nächste Ausführung: ' + ([datetime]$next).ToString('ddd, dd.MM.yyyy HH:mm', $de) + ' Uhr' }
+            if ($next -and ([datetime]$next).Year -gt 2000) { $state += ' – ' + ((T 'nächste Ausführung: {0}') -f (Format-When ([datetime]$next))) }
         }
-        else { $state = 'Ausgeschaltet' }
-        if ($script:AutoDirty) { $state += '  (Änderungen noch nicht übernommen)' }
+        else { $state = T 'Ausgeschaltet' }
+        if ($script:AutoDirty) { $state += '  ' + (T '(Änderungen noch nicht übernommen)') }
         $ui.AutoStateText.Text = $state
 
         $s = $script:AutoStatus
         if ($s -and $s.start) {
-            $when = ([datetime]$s.start).ToString('ddd, dd.MM.yyyy HH:mm', $de) + ' Uhr'
-            if ($s.laeuft -and $script:AutoRunning) { $last = 'Gestartet: ' + $when }
+            $when = Format-When ([datetime]$s.start)
+            if ($s.laeuft -and $script:AutoRunning) { $last = (T 'Gestartet: {0}') -f $when }
             else {
-                $last = 'Letzte Ausführung: ' + $when + ' – ' + $s.ergebnis
-                if (@($s.repariert | Where-Object { $_ }).Count -gt 0) { $last += "`nRepariert: " + (@($s.repariert) -join ', ') }
-                if (@($s.uebersprungen).Count -gt 0)  { $last += "`nÜbersprungen: " + (@($s.uebersprungen) -join ', ') }
-                if (@($s.fehlgeschlagen).Count -gt 0) { $last += "`nFehlgeschlagen: " + (@($s.fehlgeschlagen) -join ', ') }
+                $last = (T 'Letzte Ausführung: {0}') -f $when
+                if ($s.ergebnis) { $last += ' – ' + $s.ergebnis }
+                if (@($s.repariert | Where-Object { $_ }).Count -gt 0) { $last += "`n" + ((T 'Repariert: {0}') -f (@($s.repariert) -join ', ')) }
+                if (@($s.uebersprungen).Count -gt 0)  { $last += "`n" + ((T 'Übersprungen: {0}') -f (@($s.uebersprungen) -join ', ')) }
+                if (@($s.fehlgeschlagen).Count -gt 0) { $last += "`n" + ((T 'Fehlgeschlagen: {0}') -f (@($s.fehlgeschlagen) -join ', ')) }
             }
-        } else { $last = 'Noch nicht ausgeführt.' }
+        } else { $last = T 'Noch nicht ausgeführt.' }
         $ui.AutoLastText.Text = $last
     } finally { $script:AutoUiLoading = $false }
 }
@@ -5174,7 +6099,7 @@ function Update-AutoTaskInfo {
         param($r, $err)
         if ($r) {
             $script:AutoTask = $r
-            if ($r.ScriptUpdated) { Write-Log "Das Skript für automatische Updates wurde aktualisiert ($($script:AutoScriptPath))." }
+            if ($r.ScriptUpdated) { Write-Log ((T 'Das Skript für automatische Updates wurde aktualisiert ({0}).') -f $script:AutoScriptPath) }
         } else { $script:AutoTask = [pscustomobject]@{ Exists = $false } }
         if ($script:CurrentView -eq 'settings') { Update-AutoUI }
     }
@@ -5192,7 +6117,7 @@ function Save-AutoUpdate {
     try { [System.IO.File]::WriteAllText($script:AutoConfigPath, ($cfg | ConvertTo-Json), [System.Text.Encoding]::UTF8) } catch { }
     $script:AutoApplying = $true
     Update-AutoUI
-    $desc = 'Software-Center ' + $AppVersion + ': aktualisiert alle über Chocolatey installierten Programme. Geöffnete Programme werden übersprungen.'
+    $desc = (T 'Software-Center {0}: aktualisiert alle über Chocolatey installierten Programme. Geöffnete Programme werden übersprungen.') -f $AppVersion
     Start-Worker -Kind 'task' -P @{
         Enable = $on; Weekly = ($cfg.haeufigkeit -eq 'woechentlich'); Day = $AutoDays[$cfg.wochentag]; Time = $cfg.uhrzeit
         CatchUp = $cfg.nachholen; Battery = $cfg.akku; PsExe = $PsExe
@@ -5204,13 +6129,13 @@ function Save-AutoUpdate {
         if ($r -and $r.Ok) {
             $script:AutoDirty = $false
             if ([bool]$ui.AutoEnabled.IsChecked) {
-                $when = $(if ($cfg.haeufigkeit -eq 'woechentlich') { 'wöchentlich (' + $ui.AutoDay.Text + ')' } else { 'täglich' })
-                Write-Log ('Automatische Updates eingeschaltet: ' + $when + ' um ' + $cfg.uhrzeit + ' Uhr.')
-            } else { Write-Log 'Automatische Updates ausgeschaltet.' }
+                if ($cfg.haeufigkeit -eq 'woechentlich') { Write-Log ((T 'Automatische Updates eingeschaltet: wöchentlich ({0}) um {1} Uhr.') -f $ui.AutoDay.Text, $cfg.uhrzeit) }
+                else { Write-Log ((T 'Automatische Updates eingeschaltet: täglich um {0} Uhr.') -f $cfg.uhrzeit) }
+            } else { Write-Log (T 'Automatische Updates ausgeschaltet.') }
         } else {
             $msg = $(if ($r) { $r.Error } else { $err })
-            Write-Log "Automatische Updates konnten nicht eingerichtet werden: $msg"
-            [void](Show-Message ('Die automatischen Updates konnten nicht eingerichtet werden:' + "`n`n" + $msg) -Icon Error -Owner $script:Window)
+            Write-Log ((T 'Automatische Updates konnten nicht eingerichtet werden: {0}') -f $msg)
+            [void](Show-Message ((T 'Die automatischen Updates konnten nicht eingerichtet werden:') + "`n`n" + $msg) -Icon Error -Owner $script:Window)
         }
         Update-AutoTaskInfo
     }
@@ -5221,11 +6146,11 @@ function Start-AutoUpdateNow {
     Start-Worker -Kind 'taskrun' -P @{ TaskName = $script:AutoTaskName; TaskPath = $script:AutoTaskPath } -OnDone {
         param($r, $err)
         if ($r -and $r.Ok) {
-            Write-Log 'Automatische Updates wurden von Hand gestartet.'
+            Write-Log (T 'Automatische Updates wurden von Hand gestartet.')
             $script:AutoCheckAt = [datetime]::MinValue
         } else {
             $msg = $(if ($r) { $r.Error } else { $err })
-            [void](Show-Message ('Die automatischen Updates konnten nicht gestartet werden:' + "`n`n" + $msg) -Icon Error -Owner $script:Window)
+            [void](Show-Message ((T 'Die automatischen Updates konnten nicht gestartet werden:') + "`n`n" + $msg) -Icon Error -Owner $script:Window)
         }
         Update-AutoTaskInfo
     }
@@ -5253,7 +6178,7 @@ function Watch-AutoUpdate {
     if ($was -ne $running) {
         if ($script:CurrentView -eq 'settings') { Update-AutoUI }
         if (-not $running) {
-            Write-Log 'Automatische Updates sind fertig – die Listen werden aktualisiert.'
+            Write-Log (T 'Automatische Updates sind fertig – die Listen werden aktualisiert.')
             Update-Installed
             Update-Outdated
             Step-Queue
@@ -5262,28 +6187,502 @@ function Watch-AutoUpdate {
 }
 #endregion
 
+#region ---------- Einstellungen: Installation auf diesem Computer, Sprache ----------
+function Test-AppBusy {
+    return [bool]($script:CurrentOp -or $script:OpQueue.Count -gt 0 -or $script:HeldOps.Count -gt 0 -or $script:CleanupRunning -or
+                  $script:BootstrapRunning -or $script:ConRunner -or $script:Preparing)
+}
+
+function Restart-SoftwareCenter([string]$Script = $ScriptPath, [string]$Lang = $script:LangSetting) {
+    # Neues Fenster starten (läuft schon mit Administratorrechten, also ohne erneute Abfrage) und dieses schließen
+    $argList = '-NoProfile -ExecutionPolicy Bypass -STA -WindowStyle Hidden -File "' + $Script + '" -Language ' + $Lang
+    try { Start-Process -FilePath $PsExe -ArgumentList $argList -WindowStyle Hidden | Out-Null }
+    catch {
+        [void](Show-Message ((T 'Das Software-Center konnte nicht neu gestartet werden:') + "`n`n" + $_.Exception.Message) -Icon Error -Owner $script:Window)
+        return
+    }
+    $script:Window.Close()
+}
+
+function Compare-AppVersion([string]$A, [string]$B) {
+    $x = $null; $y = $null
+    if (-not [version]::TryParse($A, [ref]$x) -or -not [version]::TryParse($B, [ref]$y)) { return 0 }
+    return $x.CompareTo($y)
+}
+
+function Update-InstallUI {
+    $info = Get-InstallInfo
+    if ($info.Installed) {
+        if ($info.RunningInstalled) {
+            $ui.InstallStateText.Text = (T 'Installiert (Version {0}) – diese Version läuft gerade.') -f $info.Version
+            $ui.BtnInstallApp.Content = T 'Erneut installieren'
+            $ui.BtnInstallApp.ToolTip = T 'Legt die Verknüpfungen und den Eintrag unter „Apps“ neu an.'
+        } else {
+            $ui.InstallStateText.Text = (T 'Installiert: Version {0}. Geöffnet ist gerade eine andere Kopie (Version {1}).') -f $info.Version, $AppVersion
+            $ui.BtnInstallApp.Content = $(if ((Compare-AppVersion $info.Version $AppVersion) -lt 0) { T 'Installierte Version aktualisieren' } else { T 'Erneut installieren' })
+            $ui.BtnInstallApp.ToolTip = (T 'Ersetzt die installierte Version durch diese Kopie (Version {0}).') -f $AppVersion
+        }
+        $ui.InstallPathText.Text = (T 'Ordner: {0}') -f $info.Dir
+        $ui.BtnStartInstalled.Visibility = $(if ($info.RunningInstalled) { 'Collapsed' } else { 'Visible' })
+        $ui.BtnUninstallApp.Visibility = 'Visible'
+    } else {
+        $ui.InstallStateText.Text = T 'Nicht installiert – das Software-Center läuft gerade aus diesem Ordner:'
+        $ui.InstallPathText.Text = $AppDir
+        $ui.BtnInstallApp.Content = T 'Auf diesem Computer installieren'
+        $ui.BtnInstallApp.ToolTip = (T 'Kopiert das Software-Center nach „{0}“.') -f $info.Dir
+        $ui.BtnStartInstalled.Visibility = 'Collapsed'
+        $ui.BtnUninstallApp.Visibility = 'Collapsed'
+    }
+}
+
+function Invoke-InstallApp {
+    $info = Get-InstallInfo
+    $q = (T 'Das Software-Center auf diesem Computer installieren?') + "`n`n" +
+         ((T 'Es wird nach „{0}“ kopiert, für alle Benutzer im Startmenü und auf dem Desktop angelegt und unter Windows-Einstellungen → Apps eingetragen. Die Einstellungen und die automatischen Updates bleiben, wie sie sind.') -f $info.Dir)
+    if ($info.Installed -and -not $info.RunningInstalled -and (Compare-AppVersion $info.Version $AppVersion) -gt 0) {
+        $q += "`n`n" + ((T 'Achtung: Die installierte Version {0} ist neuer als diese Kopie (Version {1}).') -f $info.Version, $AppVersion)
+    }
+    if ((Show-Message $q -Buttons YesNo -Icon Question -Owner $script:Window) -ne 'Yes') { return }
+    # Eigene Programmauswahl im Programme-Ordner nicht ungefragt überschreiben
+    $replace = $true
+    $dstCfg = Join-Path $info.Dir 'programme.json'
+    $srcCfg = Join-Path $AppDir 'programme.json'
+    if (-not $info.RunningInstalled -and (Test-Path -LiteralPath $dstCfg) -and (Test-Path -LiteralPath $srcCfg) -and
+        [IO.File]::ReadAllText($dstCfg) -ne [IO.File]::ReadAllText($srcCfg)) {
+        $q2 = (T 'Im Programme-Ordner liegt schon eine andere programme.json (Programmauswahl).') + "`n`n" +
+              (T 'Ja: durch die programme.json aus diesem Ordner ersetzen (die bisherige wird als programme.json.bak gesichert)') + "`n" +
+              (T 'Nein: die vorhandene programme.json behalten')
+        $a = [string](Show-Message $q2 -Buttons YesNoCancel -Icon Question -Owner $script:Window)
+        if ($a -notin 'Yes', 'No') { return }
+        $replace = ($a -eq 'Yes')
+    }
+    try {
+        $r = Install-SoftwareCenter $replace
+    } catch {
+        Write-Log ((T 'Installation des Software-Centers fehlgeschlagen: {0}') -f $_.Exception.Message)
+        [void](Show-Message ((T 'Das Software-Center konnte nicht installiert werden:') + "`n`n" + $_.Exception.Message) -Icon Error -Owner $script:Window)
+        Update-InstallUI
+        return
+    }
+    Write-Log ((T 'Software-Center {0} auf diesem Computer installiert ({1}).') -f $AppVersion, $r.Dir)
+    if ($r.RemovedUserShortcuts -gt 0) { Write-Log (T 'Eigene Verknüpfungen auf die bisherige Kopie wurden entfernt.') }
+    Update-InstallUI
+    if (Test-SamePath $AppDir $r.Dir) {
+        [void](Show-Message (T 'Die Verknüpfungen und der Eintrag unter „Apps“ wurden neu angelegt.') -Owner $script:Window)
+        return
+    }
+    $q3 = (T 'Das Software-Center ist jetzt installiert und steht im Startmenü.') + "`n`n" + (T 'Die installierte Version jetzt starten und dieses Fenster schließen?')
+    if ((Show-Message $q3 -Buttons YesNo -Icon Question -Owner $script:Window) -eq 'Yes') { Start-InstalledApp }
+}
+
+function Start-InstalledApp {
+    $info = Get-InstallInfo
+    if (-not $info.Installed) { Update-InstallUI; return }
+    if (Test-AppBusy) {
+        [void](Show-Message (T 'Bitte warten, bis alle Vorgänge abgeschlossen sind.') -Owner $script:Window)
+        return
+    }
+    Restart-SoftwareCenter $info.Script
+}
+
+function Invoke-UninstallApp {
+    if (Test-AppBusy) {
+        [void](Show-Message (T 'Bitte warten, bis alle Vorgänge abgeschlossen sind.') -Owner $script:Window)
+        return
+    }
+    if ((Show-Message (Get-UninstallQuestion) -Buttons YesNo -Icon Question -Owner $script:Window) -ne 'Yes') { return }
+    $removeAuto = $false
+    if ($script:AutoTask -and $script:AutoTask.Exists) {
+        $removeAuto = ((Show-Message (Get-RemoveAutoQuestion) -Buttons YesNo -Icon Question -Owner $script:Window) -eq 'Yes')
+    }
+    $info = Get-InstallInfo
+    try {
+        Uninstall-SoftwareCenter $removeAuto
+    } catch {
+        [void](Show-Message ((T 'Das Software-Center konnte nicht vollständig entfernt werden:') + "`n`n" + $_.Exception.Message) -Icon Error -Owner $script:Window)
+        Update-InstallUI
+        return
+    }
+    Write-Log (T 'Das Software-Center wurde von diesem Computer entfernt.')
+    if ($removeAuto) { Update-AutoTaskInfo }
+    if ($info.RunningInstalled) {
+        [void](Show-Message ((T 'Das Software-Center wurde von diesem Computer entfernt.') + "`n`n" + (T 'Dieses Fenster wird jetzt geschlossen.')) -Owner $script:Window)
+        $script:Window.Close()
+        return
+    }
+    [void](Show-Message (T 'Das Software-Center wurde von diesem Computer entfernt.') -Owner $script:Window)
+    Update-InstallUI
+}
+
+function Set-Language([string]$Lang) {
+    if ($script:LangLoading -or $Lang -notin 'de', 'en') { return }
+    if ($Lang -eq $script:LangSetting -and $Lang -eq $script:Lang) { return }
+    $script:LangSetting = $Lang
+    Save-Settings
+    if ($Lang -eq $script:Lang) { return }
+    # Absichtlich zweisprachig: Die neue Sprache gilt erst nach dem Neustart
+    if (Test-AppBusy) {
+        [void](Show-Message ("Die Sprache wird beim nächsten Start des Software-Centers umgestellt.`n`nThe language will change the next time the Software-Center starts.") -Owner $script:Window)
+        return
+    }
+    $q = "Die Sprache wird nach einem Neustart des Software-Centers umgestellt. Jetzt neu starten?`n`nThe language will change after restarting the Software-Center. Restart now?"
+    if ((Show-Message $q -Buttons YesNo -Icon Question -Owner $script:Window) -eq 'Yes') { Restart-SoftwareCenter $ScriptPath $Lang }
+}
+#endregion
+
+#region ---------- Details des Paketes ----------
+function Open-Url([string]$Url) {
+    # Nur http/https; über den Explorer, damit der Browser ohne Administratorrechte startet
+    $u = $null
+    if (-not [Uri]::TryCreate($Url, [UriKind]::Absolute, [ref]$u) -or $u.Scheme -notin 'http', 'https') { return }
+    try { Start-Process -FilePath (Join-Path $env:WINDIR 'explorer.exe') -ArgumentList ('"' + $u.AbsoluteUri + '"') } catch { }
+}
+
+function ConvertFrom-PackageMarkdown([string]$Text) {
+    # Beschreibungen im Katalog sind Markdown – als gut lesbaren Text darstellen
+    if (-not $Text) { return '' }
+    $t = $Text -replace "`r`n", "`n"
+    $t = [regex]::Replace($t, '!\[[^\]]*\]\([^)]*\)', '')                       # Bilder
+    $t = [regex]::Replace($t, '\[([^\]]+)\]\((https?://[^)\s]+)[^)]*\)', '$1 ($2)')   # Links
+    $t = [regex]::Replace($t, '\[([^\]]+)\]\([^)\s]*\)', '$1')                  # Links auf Sprungmarken der Paketseite
+    $t = [regex]::Replace($t, '<[^>]+>', '')                                    # HTML
+    $t = [regex]::Replace($t, '(?m)^\s{0,3}#{1,6}\s*', '')                      # Überschriften
+    $t = [regex]::Replace($t, '(?m)^(\s*)[-*+]\s+', '$1• ')                     # Aufzählungen
+    $t = [regex]::Replace($t, '(\*\*|__)(.+?)\1', '$2')                         # fett
+    $t = [regex]::Replace($t, '(?<![\w*])\*(?!\s)(.+?)(?<!\s)\*(?![\w*])', '$1') # kursiv
+    $t = $t.Replace('`', '')
+    $t = [regex]::Replace($t, '(?m)^\s*([-*_]\s*){3,}$', '')                    # Trennlinien
+    $t = [System.Net.WebUtility]::HtmlDecode($t)
+    $t = [regex]::Replace($t, "\n{3,}", "`n`n")
+    return $t.Trim()
+}
+
+function Show-PackageDetails($Item) {
+    $xamlDet = @'
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Width="780" Height="700" MinWidth="560" MinHeight="420" WindowStartupLocation="CenterOwner"
+        FontFamily="Segoe UI" FontSize="13" Background="#F3F3F3" Foreground="#1A1A1A">
+  <Window.Resources>
+    <BooleanToVisibilityConverter x:Key="B2V"/>
+  </Window.Resources>
+  <DockPanel>
+    <Border DockPanel.Dock="Bottom" Background="#FAFAFA" BorderBrush="#E3E3E3" BorderThickness="0,1,0,0" Padding="16,10">
+      <DockPanel LastChildFill="False">
+        <Button x:Name="BtnWeb" Style="{DynamicResource SecondaryButton}" Content="Auf chocolatey.org öffnen"/>
+        <Button x:Name="BtnCopyId" Style="{DynamicResource SecondaryButton}" Content="Paket-ID kopieren" Margin="8,0,0,0"/>
+        <Button x:Name="BtnClose" DockPanel.Dock="Right" Style="{DynamicResource SecondaryButton}" Content="Schließen" MinWidth="96" IsCancel="True"/>
+      </DockPanel>
+    </Border>
+    <Border DockPanel.Dock="Top" Background="White" BorderBrush="#E3E3E3" BorderThickness="0,0,0,1" Padding="24,18">
+      <DockPanel>
+        <Border Width="56" Height="56" CornerRadius="12" Background="{Binding AvatarColor}" VerticalAlignment="Top">
+          <TextBlock Text="{Binding Initial}" Foreground="White" FontSize="26" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+        </Border>
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
+          <Button x:Name="BtnInstall" Style="{DynamicResource PrimaryButton}" Content="Installieren" Visibility="{Binding ShowInstall, Converter={StaticResource B2V}}"/>
+          <Button x:Name="BtnAdopt" Style="{DynamicResource PrimaryButton}" Content="Übernehmen" Visibility="{Binding CanAdopt, Converter={StaticResource B2V}}"/>
+          <Button x:Name="BtnUpdate" Style="{DynamicResource PrimaryButton}" Content="Aktualisieren" Visibility="{Binding ShowUpdate, Converter={StaticResource B2V}}"/>
+          <Button x:Name="BtnRepair" Style="{DynamicResource PrimaryButton}" Content="Reparieren" Visibility="{Binding CanRepair, Converter={StaticResource B2V}}"/>
+          <Button x:Name="BtnUninstall" Style="{DynamicResource SecondaryButton}" Content="Entfernen" Margin="8,0,0,0" Visibility="{Binding ShowUninstall, Converter={StaticResource B2V}}"/>
+        </StackPanel>
+        <StackPanel Margin="16,0,0,0" VerticalAlignment="Center">
+          <TextBlock Text="{Binding Title}" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap"/>
+          <TextBlock x:Name="HeadLine" Foreground="#5F5F5F" Margin="0,2,0,0" TextWrapping="Wrap"/>
+          <TextBlock Text="{Binding StatusText}" Foreground="{Binding StatusColor}" Margin="0,4,0,0" TextWrapping="Wrap"
+                     Visibility="{Binding HasStatus, Converter={StaticResource B2V}}"/>
+        </StackPanel>
+      </DockPanel>
+    </Border>
+    <Grid>
+      <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Auto" Padding="24,6,24,16">
+        <StackPanel x:Name="Body"/>
+      </ScrollViewer>
+      <StackPanel x:Name="Loading" VerticalAlignment="Center" HorizontalAlignment="Center">
+        <ProgressBar IsIndeterminate="True" Width="220" Height="4"/>
+        <TextBlock Text="Paketinformationen werden geladen …" Foreground="#5F5F5F" Margin="0,10,0,0" HorizontalAlignment="Center"/>
+      </StackPanel>
+    </Grid>
+  </DockPanel>
+</Window>
+'@
+    $w = [System.Windows.Markup.XamlReader]::Parse((Convert-XamlText $xamlDet))
+    foreach ($k in 'PrimaryButton', 'SecondaryButton') { $w.Resources[$k] = $script:Window.Resources[$k] }
+    $w.Owner = $script:Window
+    $w.Icon = $script:Window.Icon
+    $w.Title = (T 'Details – {0}') -f $Item.Title
+    $w.DataContext = $Item
+    $w.FindName('HeadLine').Text = Get-DetailsHeadLine $Item $null
+    # Ereignisse ohne GetNewClosure (sonst wären die Funktionen des Skripts dort nicht sichtbar):
+    # Programm = DataContext des Fensters, Tag = Kontext
+    $w.FindName('BtnClose').Add_Click({ param($s) [System.Windows.Window]::GetWindow($s).Close() })
+    $w.FindName('BtnCopyId').Add_Click({ param($s) try { [System.Windows.Clipboard]::SetText([System.Windows.Window]::GetWindow($s).DataContext.Id) } catch { } })
+    $w.FindName('BtnWeb').Add_Click({ param($s) Open-Url ('https://community.chocolatey.org/packages/' + [Uri]::EscapeDataString([System.Windows.Window]::GetWindow($s).DataContext.Id)) })
+    $w.FindName('BtnInstall').Add_Click({ param($s) Add-Operation 'install' ([System.Windows.Window]::GetWindow($s).DataContext) })
+    $w.FindName('BtnAdopt').Add_Click({ param($s) Add-Operation 'adopt' ([System.Windows.Window]::GetWindow($s).DataContext) })
+    $w.FindName('BtnUpdate').Add_Click({ param($s) Add-Operation 'update' ([System.Windows.Window]::GetWindow($s).DataContext) })
+    $w.FindName('BtnRepair').Add_Click({ param($s) Add-Operation 'repair' ([System.Windows.Window]::GetWindow($s).DataContext) })
+    $w.FindName('BtnUninstall').Add_Click({
+        param($s)
+        $ow = [System.Windows.Window]::GetWindow($s)
+        $q = (T 'Soll „{0}“ wirklich von diesem Computer entfernt werden?') -f $ow.DataContext.Title
+        if ((Show-Message $q -Buttons YesNo -Icon Question -Owner $ow) -eq 'Yes') { Add-Operation 'uninstall' $ow.DataContext }
+    })
+    $ctx = @{ Window = $w; Item = $Item; Closed = $false }
+    $w.Tag = $ctx
+    $w.Add_Closed({ param($s) $s.Tag.Closed = $true })
+    $w.Show()
+    Start-Worker -Kind 'details' -P @{ Id = $Item.Id; Root = $script:ChocoRoot } -Context $ctx -OnDone {
+        param($r, $err, $c)
+        if ($c.Closed) { return }
+        Show-DetailsContent $c $r $err
+    }
+}
+
+function Get-DetailsHeadLine($Item, $F) {
+    $parts = New-Object System.Collections.Generic.List[string]
+    $parts.Add($Item.Id)
+    $latest = $(if ($F -and $F['Version']) { [string]$F['Version'] } else { [string]$Item.LatestVersion })
+    if ($Item.IsInstalled) {
+        $parts.Add(((T 'installiert: {0}') -f $Item.InstalledVersion))
+        if ($latest -and $latest -ne $Item.InstalledVersion) { $parts.Add(((T 'neueste: {0}') -f $latest)) }
+    } elseif ($latest) { $parts.Add(((T 'Version {0}') -f $latest)) }
+    return ($parts -join '  ·  ')
+}
+
+function New-DetailsText([string]$Text, [string]$Color = '', [double]$Size = 0, [switch]$Bold) {
+    $tb = New-Object System.Windows.Controls.TextBlock
+    $tb.Text = $Text
+    $tb.TextWrapping = 'Wrap'
+    if ($Color) { $tb.Foreground = [System.Windows.Media.BrushConverter]::new().ConvertFromString($Color) }
+    if ($Size -gt 0) { $tb.FontSize = $Size }
+    if ($Bold) { $tb.FontWeight = [System.Windows.FontWeights]::SemiBold }
+    return $tb
+}
+
+function Add-DetailsSection($Body, [string]$Heading, $Content) {
+    $h = New-DetailsText $Heading -Size 15 -Bold
+    $h.Margin = '0,16,0,8'
+    [void]$Body.Children.Add($h)
+    $b = New-Object System.Windows.Controls.Border
+    $b.Background = [System.Windows.Media.Brushes]::White
+    $b.BorderBrush = [System.Windows.Media.BrushConverter]::new().ConvertFromString('#E3E3E3')
+    $b.BorderThickness = 1
+    $b.CornerRadius = 8
+    $b.Padding = '18,14'
+    $b.Child = $Content
+    [void]$Body.Children.Add($b)
+}
+
+function New-DetailsLink([string]$Label, [string]$Url) {
+    $u = $null
+    if (-not [Uri]::TryCreate($Url, [UriKind]::Absolute, [ref]$u) -or $u.Scheme -notin 'http', 'https') { return $null }
+    $tb = New-Object System.Windows.Controls.TextBlock
+    $tb.Margin = '0,3,0,3'
+    $tb.TextWrapping = 'Wrap'
+    $hl = New-Object System.Windows.Documents.Hyperlink
+    [void]$hl.Inlines.Add($Label)
+    $hl.NavigateUri = $u
+    $hl.ToolTip = $u.AbsoluteUri
+    $hl.Add_Click({ param($s, $e) Open-Url $s.NavigateUri.AbsoluteUri })
+    [void]$tb.Inlines.Add($hl)
+    $tb.Inlines.Add((New-Object System.Windows.Documents.Run ('   ' + $u.Host)))
+    $tb.Inlines.LastInline.Foreground = [System.Windows.Media.BrushConverter]::new().ConvertFromString('#8A8A8A')
+    return $tb
+}
+
+function Format-DetailsDate([string]$Value) {
+    $d = [datetime]::MinValue
+    if (-not [datetime]::TryParse($Value, [System.Globalization.CultureInfo]::InvariantCulture, [System.Globalization.DateTimeStyles]::None, [ref]$d) -or $d.Year -lt 2000) { return '' }
+    return $d.ToString('d', $script:Culture)
+}
+
+function Show-DetailsContent($Ctx, $R, [string]$Err) {
+    $w = $Ctx.Window; $it = $Ctx.Item
+    $body = $w.FindName('Body')
+    $w.FindName('Loading').Visibility = 'Collapsed'
+    $body.Children.Clear()
+    $f = @{}
+    if ($R -and $R.Fields) { $f = $R.Fields }
+    $get = { param($k) $v = $f[$k]; if ($null -eq $v) { '' } else { ([string]$v).Trim() } }
+    $w.FindName('HeadLine').Text = Get-DetailsHeadLine $it $f
+    # Katalogdaten nebenbei für die Kachel übernehmen
+    if ($R -and $R.Source -eq 'catalog') {
+        if (& $get 'Version') { $it.LatestVersion = (& $get 'Version') }
+        $dl = 0L; if ([long]::TryParse((& $get 'DownloadCount'), [ref]$dl) -and $dl -gt 0) { $it.Downloads = $dl }
+    }
+
+    # Hinweis, woher die Angaben stammen
+    $note = ''
+    $src = $(if ($R) { [string]$R.Source } else { '' })
+    $errText = $(if ($R -and $R.Error) { [string]$R.Error } else { $Err })
+    if ($src -eq 'local') {
+        $note = $(if ($errText) { (T 'Der Chocolatey-Katalog ist nicht erreichbar – angezeigt werden die Angaben des installierten Pakets.') + " ($errText)" }
+                  else { T 'Das Paket steht nicht im Chocolatey-Katalog – angezeigt werden die Angaben des installierten Pakets.' })
+    }
+    elseif (-not $src) {
+        $note = $(if ($errText) { (T 'Die Paketinformationen konnten nicht geladen werden: {0}') -f $errText } else { T 'Das Paket wurde im Chocolatey-Katalog nicht gefunden.' })
+    }
+    if ($note) {
+        $nb = New-Object System.Windows.Controls.Border
+        $nb.Background = [System.Windows.Media.BrushConverter]::new().ConvertFromString('#FFF4CE')
+        $nb.CornerRadius = 6
+        $nb.Padding = '12,8'
+        $nb.Margin = '0,12,0,0'
+        $nb.Child = New-DetailsText $note '#5C3B00'
+        [void]$body.Children.Add($nb)
+    }
+
+    # Beschreibung
+    $summary = & $get 'Summary'
+    $desc = ConvertFrom-PackageMarkdown (& $get 'Description')
+    $lead = $(if ($it.HasDescription) { $it.Description } else { $summary })
+    if ($lead -or $desc) {
+        $sp = New-Object System.Windows.Controls.StackPanel
+        if ($lead) { $l = New-DetailsText $lead -Size 14; [void]$sp.Children.Add($l) }
+        if ($lead -and $summary -and $summary -ne $lead) { $s2 = New-DetailsText $summary '#5F5F5F'; $s2.Margin = '0,6,0,0'; [void]$sp.Children.Add($s2) }
+        if ($desc -and $desc -ne $lead -and $desc -ne $summary) {
+            $tb = New-Object System.Windows.Controls.TextBox
+            $tb.Text = $desc
+            $tb.IsReadOnly = $true
+            $tb.TextWrapping = 'Wrap'
+            $tb.BorderThickness = 0
+            $tb.Background = [System.Windows.Media.Brushes]::Transparent
+            $tb.Padding = '0'
+            $tb.Margin = $(if ($sp.Children.Count -gt 0) { '-2,10,0,0' } else { '-2,0,0,0' })
+            [void]$sp.Children.Add($tb)
+        }
+        Add-DetailsSection $body (T 'Beschreibung') $sp
+    }
+
+    # Informationen
+    $rows = New-Object System.Collections.Generic.List[object]
+    $add = { param($label, $value) if ($value) { $rows.Add(@($label, [string]$value)) } }
+    & $add (T 'Paket-ID') $it.Id
+    # Aus der lokalen .nuspec stammt die installierte Version, nicht die neueste
+    & $add (T 'Neueste Version') $(if ($src -ne 'local' -and (& $get 'Version')) { & $get 'Version' } else { $it.LatestVersion })
+    if ($it.IsInstalled) { & $add (T 'Installierte Version') $(if ($it.IsPinned) { $it.InstalledVersion + '  ' + (T '(von Updates ausgenommen)') } else { $it.InstalledVersion }) }
+    elseif ($src -eq 'local') { & $add (T 'Installierte Version') (& $get 'Version') }
+    & $add (T 'Veröffentlicht') (Format-DetailsDate (& $get 'Published'))
+    $dlAll = 0L; $dlVer = 0L
+    if ([long]::TryParse((& $get 'DownloadCount'), [ref]$dlAll) -and $dlAll -gt 0) {
+        $txt = $dlAll.ToString('N0', $script:Culture)
+        if ([long]::TryParse((& $get 'VersionDownloadCount'), [ref]$dlVer) -and $dlVer -gt 0) { $txt = (T '{0} (diese Version: {1})') -f $txt, $dlVer.ToString('N0', $script:Culture) }
+        & $add (T 'Downloads') $txt
+    }
+    & $add (T 'Autoren') $R.Authors
+    & $add (T 'Paketbetreuer') (& $get 'Owners')
+    $st = & $get 'PackageStatus'
+    $stText = switch ($st) {
+        'Approved'  { T 'Freigegeben – von den Moderatoren geprüft' }
+        'Exempted'  { T 'Ausgenommen – geprüft, mit genehmigter Ausnahme' }
+        'Submitted' { T 'Eingereicht – noch nicht geprüft' }
+        'Rejected'  { T 'Abgelehnt' }
+        'Unknown'   { T 'Unbekannt' }
+        default     { $st }
+    }
+    & $add (T 'Freigabe') $stText
+    $scan = & $get 'PackageScanStatus'
+    $scanText = switch ($scan) {
+        'NotFlagged'  { T 'Unauffällig' }
+        'Flagged'     { T 'Auffällig – Details auf der Paketseite' }
+        'Exempted'    { T 'Ausgenommen' }
+        'Investigate' { T 'Wird untersucht' }
+        'Pending'     { T 'Ausstehend' }
+        'Unknown'     { T 'Unbekannt' }
+        default       { $scan }
+    }
+    & $add (T 'Virenscan') $scanText
+    $test = & $get 'PackageTestResultStatus'
+    $testText = switch ($test) {
+        'Passing'  { T 'Bestanden' }
+        'Failing'  { T 'Fehlgeschlagen' }
+        'Pending'  { T 'Ausstehend' }
+        'Exempted' { T 'Ausgenommen' }
+        'Unknown'  { T 'Unbekannt' }
+        default    { $test }
+    }
+    & $add (T 'Automatische Tests') $testText
+    $deps = @((& $get 'Dependencies').Split('|') | Where-Object { $_ -and $_.Trim(':') } | ForEach-Object {
+        $p = $_.Split(':')
+        if ($p.Count -gt 1 -and $p[1]) { '{0} ({1})' -f $p[0], $p[1] } else { $p[0] }
+    })
+    if ($src) { & $add (T 'Abhängigkeiten') $(if ($deps.Count -gt 0) { $deps -join ', ' } else { T 'keine' }) }
+    $tags = @((& $get 'Tags').Split(' ', [StringSplitOptions]::RemoveEmptyEntries))
+    if ($tags.Count -gt 0) { & $add (T 'Schlagwörter') ($tags -join ', ') }
+    $size = 0L
+    if ([long]::TryParse((& $get 'PackageSize'), [ref]$size) -and $size -gt 0) {
+        $sizeText = $(if ($size -ge 1MB) { '{0} MB' -f ($size / 1MB).ToString('0.0', $script:Culture) } else { '{0} KB' -f [Math]::Max(1, [Math]::Round($size / 1KB)) })
+        & $add (T 'Paketgröße') $sizeText
+    }
+    $grid = New-Object System.Windows.Controls.Grid
+    $c1 = New-Object System.Windows.Controls.ColumnDefinition; $c1.Width = [System.Windows.GridLength]::Auto
+    $c2 = New-Object System.Windows.Controls.ColumnDefinition
+    $grid.ColumnDefinitions.Add($c1); $grid.ColumnDefinitions.Add($c2)
+    for ($i = 0; $i -lt $rows.Count; $i++) {
+        $grid.RowDefinitions.Add((New-Object System.Windows.Controls.RowDefinition))
+        $lb = New-DetailsText $rows[$i][0] '#5F5F5F'
+        $lb.Margin = '0,3,24,3'
+        $val = New-Object System.Windows.Controls.TextBox
+        $val.Text = $rows[$i][1]; $val.IsReadOnly = $true; $val.TextWrapping = 'Wrap'
+        $val.BorderThickness = 0; $val.Background = [System.Windows.Media.Brushes]::Transparent; $val.Padding = '0'; $val.Margin = '-2,3,0,3'
+        [System.Windows.Controls.Grid]::SetRow($lb, $i); [System.Windows.Controls.Grid]::SetRow($val, $i)
+        [System.Windows.Controls.Grid]::SetColumn($val, 1)
+        [void]$grid.Children.Add($lb); [void]$grid.Children.Add($val)
+    }
+    Add-DetailsSection $body (T 'Informationen') $grid
+
+    # Links
+    $links = New-Object System.Windows.Controls.StackPanel
+    foreach ($l in @(
+            @((T 'Projektseite'), (& $get 'ProjectUrl')),
+            @((T 'Paketseite auf chocolatey.org'), ('https://community.chocolatey.org/packages/' + [Uri]::EscapeDataString($it.Id))),
+            @((T 'Lizenz'), (& $get 'LicenseUrl')),
+            @((T 'Dokumentation'), (& $get 'DocsUrl')),
+            @((T 'Fehler melden'), (& $get 'BugTrackerUrl')),
+            @((T 'Quellcode des Programms'), (& $get 'ProjectSourceUrl')),
+            @((T 'Quellcode des Pakets'), (& $get 'PackageSourceUrl')))) {
+        if (-not $l[1]) { continue }
+        $link = New-DetailsLink $l[0] $l[1]
+        if ($link) { [void]$links.Children.Add($link) }
+    }
+    if ($links.Children.Count -gt 0) { Add-DetailsSection $body (T 'Links') $links }
+
+    # Versionshinweise
+    $notes = ConvertFrom-PackageMarkdown (& $get 'ReleaseNotes')
+    if ($notes) {
+        $nt = New-Object System.Windows.Controls.TextBox
+        $nt.Text = $notes; $nt.IsReadOnly = $true; $nt.TextWrapping = 'Wrap'
+        $nt.BorderThickness = 0; $nt.Background = [System.Windows.Media.Brushes]::Transparent; $nt.Padding = '0'; $nt.Margin = '-2,0,0,0'
+        $nt.MaxHeight = 320; $nt.VerticalScrollBarVisibility = 'Auto'
+        if ($notes -match '^https?://\S+$') { $nt = New-DetailsLink $notes $notes }
+        if ($nt) { Add-DetailsSection $body (T 'Versionshinweise') $nt }
+    }
+}
+#endregion
+
 #region ---------- Start ----------
 function Start-Init {
     $script:Choco = Find-Choco
     if (-not $script:Choco) {
-        $script:IdleStatus = 'Chocolatey ist nicht installiert.'
-        $q = "Chocolatey ist auf diesem Computer noch nicht installiert.`n`nDas Software-Center benötigt Chocolatey, um Programme zu installieren. Soll Chocolatey jetzt installiert werden? (Internetverbindung erforderlich)"
+        $script:IdleStatus = T 'Chocolatey ist nicht installiert.'
+        $q = (T 'Chocolatey ist auf diesem Computer noch nicht installiert.') + "`n`n" + (T 'Das Software-Center benötigt Chocolatey, um Programme zu installieren. Soll Chocolatey jetzt installiert werden? (Internetverbindung erforderlich)')
         $answer = Show-Message $q -Buttons YesNo -Icon Question -Owner $script:Window
         $script:Initialized = $true
         if ($answer -ne 'Yes') { return }
         $script:BootstrapRunning = $true
         $ui.LogToggle.IsChecked = $true
-        Write-Log '==== Installiere Chocolatey ===='
+        Write-Log (T '==== Installiere Chocolatey ====')
         Start-Worker -Kind 'bootstrap' -P @{ PsExe = $PsExe } -OnDone {
             param($r, $err)
             $script:BootstrapRunning = $false
             if (Find-Choco) {
-                Write-Log 'Chocolatey wurde installiert.'
-                $script:IdleStatus = 'Bereit'
+                Write-Log (T 'Chocolatey wurde installiert.')
+                $script:IdleStatus = T 'Bereit'
                 Start-Init
             } else {
-                Write-Log "Die Installation von Chocolatey ist fehlgeschlagen. $err"
-                [void](Show-Message 'Chocolatey konnte nicht installiert werden. Die Details stehen im Protokoll.' -Icon Error -Owner $script:Window)
+                Write-Log ((T 'Die Installation von Chocolatey ist fehlgeschlagen. {0}') -f $err)
+                [void](Show-Message (T 'Chocolatey konnte nicht installiert werden. Die Details stehen im Protokoll.') -Icon Error -Owner $script:Window)
             }
         }
         return
@@ -5291,7 +6690,7 @@ function Start-Init {
     $script:Initialized = $true
     $script:ChocoRoot = Get-ChocoRoot $script:Choco
     Update-ChocoVersion {
-        Write-Log "$AppName $AppVersion gestartet. Chocolatey $($script:ChocoVersion) ($($script:Choco))"
+        Write-Log ((T '{0} {1} gestartet ({2}). Chocolatey {3} ({4})') -f $AppName, $AppVersion, $(if ($script:Lang -eq 'en') { 'English' } else { 'Deutsch' }), $script:ChocoVersion, $script:Choco)
         Update-Installed
         Update-Outdated
         Step-Queue
@@ -5299,14 +6698,27 @@ function Start-Init {
 }
 
 # Empfohlene Programme aus programme.json
+function Get-LangProp($Obj, [string]$Name) {
+    # Angabe aus programme.json in der eingestellten Sprache: auf Englisch zuerst „<name>_en“.
+    # Fehlt eine englische Beschreibung bzw. ein englischer Untertitel, bleibt das Feld leer
+    # (dann gilt die Beschreibung aus dem Chocolatey-Katalog bzw. der Standardtext) – sonst gilt die deutsche Angabe.
+    if (-not $Obj) { return $null }
+    if ($script:Lang -eq 'en') {
+        $v = $Obj.($Name + '_en')
+        if ($null -ne $v -and "$v" -ne '') { return $v }
+        if ($Name -in 'beschreibung', 'untertitel') { return $null }
+    }
+    return $Obj.$Name
+}
+
 function Set-RecItem($It, $P, $V, [int]$Index) {
     # Angaben aus programme.json übernehmen ($V = Variante, Angaben dort haben Vorrang)
-    $pick = { param($name) if ($V -and $null -ne $V.$name -and "$($V.$name)" -ne '') { $V.$name } else { $P.$name } }
+    $pick = { param($name) $x = Get-LangProp $V $name; if ($null -ne $x -and "$x" -ne '') { $x } else { Get-LangProp $P $name } }
     $It.IsRecommended = $true
     $It.IsSystem = $false
     $n = & $pick 'name'; if ($n) { $It.Title = [string]$n }
     $d = & $pick 'beschreibung'; if ($d) { $It.Description = [string]$d }
-    $It.Category = $(if ($P.kategorie) { [string]$P.kategorie } else { 'Weitere Programme' })
+    $It.Category = $(if ($P.kategorie_en -and $script:Lang -eq 'en') { [string]$P.kategorie_en } elseif ($P.kategorie) { T ([string]$P.kategorie) } else { T 'Weitere Programme' })
     # Grundausstattung: wird nur über den Knopf "Grundausstattung auswählen" angehakt, nie automatisch
     # ("vorausgewaehlt" ist der alte Name und wird weiter verstanden)
     $It.Preselect = [bool]($P.grundausstattung -or $P.vorausgewaehlt)
@@ -5331,9 +6743,11 @@ foreach ($p in @($Config.programme)) {
             $vi = Get-PkgItem ([string]$v.id)
             Set-RecItem $vi $p $v $idx
             $vi.Variants = $opts
-            $label = $(if ($v.bezeichnung) { [string]$v.bezeichnung } else { [string]$v.id })
-            $opts.Add([ChocoGui.VariantOption]::new($gkey, $vi.Id, $label, [string]$v.beschreibung))
-            if ($v.hinweis) { $hints[$vi.Key] = [string]$v.hinweis }
+            $label = [string](Get-LangProp $v 'bezeichnung')
+            if (-not $label) { $label = [string]$v.id } elseif (-not $v.bezeichnung_en) { $label = T $label }
+            $opts.Add([ChocoGui.VariantOption]::new($gkey, $vi.Id, $label, [string](Get-LangProp $v 'beschreibung')))
+            $hint = [string](Get-LangProp $v 'hinweis')
+            if ($hint) { $hints[$vi.Key] = $hint }
             $members.Add($vi)
         }
         $cur = $members[0]
@@ -5350,8 +6764,9 @@ foreach ($p in @($Config.programme)) {
     }
     $idx++
 }
-$script:RecSubtitle = 'Die empfohlene Software-Auswahl. Einzeln installieren oder mehrere anhaken und gemeinsam installieren.'
-if ($Config.untertitel) { $script:RecSubtitle = [string]$Config.untertitel }
+$script:RecSubtitle = T 'Die empfohlene Software-Auswahl. Einzeln installieren oder mehrere anhaken und gemeinsam installieren.'
+$sub = Get-LangProp $Config 'untertitel'
+if ($sub) { $script:RecSubtitle = [string]$sub }
 
 # Kategorien in der Reihenfolge der Datei; angezeigt wird eine gefilterte Kopie (Update-RecFilter)
 $script:RecGroupDefs = New-Object System.Collections.Generic.List[object]
@@ -5369,7 +6784,7 @@ $script:UpdateView = [System.Windows.Data.ListCollectionView]::new($script:Updat
 $script:UpdateView.Filter = [Predicate[object]]{ param($o) Test-FilterMatch $o $script:Filters['updates'] }
 
 # Fenster aufbauen
-$script:Window = [System.Windows.Markup.XamlReader]::Parse($Xaml)
+$script:Window = [System.Windows.Markup.XamlReader]::Parse((Convert-XamlText $Xaml))
 $ui = @{}
 foreach ($m in [regex]::Matches($Xaml, 'x:Name="([^"]+)"')) {
     $name = $m.Groups[1].Value
@@ -5379,15 +6794,16 @@ foreach ($m in [regex]::Matches($Xaml, 'x:Name="([^"]+)"')) {
 
 $ui.RecGroups.ItemsSource = $script:RecGroups
 
-if ($Config.titel) {
-    $script:Window.Title = [string]$Config.titel
-    $ui.AppTitle.Text = [string]$Config.titel
-    $AppName = [string]$Config.titel
+$cfgTitle = Get-LangProp $Config 'titel'
+if ($cfgTitle) {
+    $script:Window.Title = [string]$cfgTitle
+    $ui.AppTitle.Text = [string]$cfgTitle
+    $AppName = [string]$cfgTitle
 }
 try { $script:Window.Icon = [System.Windows.Media.Imaging.BitmapFrame]::Create((New-AppIconBitmap 64)) } catch { }
 try { $script:Window.TaskbarItemInfo = New-Object System.Windows.Shell.TaskbarItemInfo } catch { }
-$ui.AppSubtitle.Text = "Version $AppVersion  ·  mit Chocolatey"
-$ui.ChocoInfo.Text = "Version $AppVersion"
+$ui.AppSubtitle.Text = (T 'Version {0}  ·  mit Chocolatey') -f $AppVersion
+$ui.ChocoInfo.Text = (T 'Version {0}') -f $AppVersion
 $script:ErrorBrush = New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.Color]::FromRgb(0xC4, 0x2B, 0x1C))
 Set-Layout $script:Layout -NoSave
 switch ($script:Layout) { 'list' { $ui.BtnLayoutList.IsChecked = $true } 'small' { $ui.BtnLayoutSmall.IsChecked = $true } default { $ui.BtnLayoutCards.IsChecked = $true } }
@@ -5452,6 +6868,13 @@ foreach ($c in 'AutoEnabled', 'AutoCatchUp', 'AutoBattery') {
 foreach ($c in 'AutoFrequency', 'AutoDay', 'AutoTime') { $ui[$c].Add_SelectionChanged({ Set-AutoDirty }) }
 $ui.BtnAutoApply.Add_Click({ Save-AutoUpdate })
 $ui.BtnAutoRunNow.Add_Click({ Start-AutoUpdateNow })
+$ui.BtnInstallApp.Add_Click({ Invoke-InstallApp })
+$ui.BtnStartInstalled.Add_Click({ Start-InstalledApp })
+$ui.BtnUninstallApp.Add_Click({ Invoke-UninstallApp })
+$script:LangLoading = $true
+$ui.LangSelect.SelectedIndex = $(if ($script:Lang -eq 'en') { 1 } else { 0 })
+$script:LangLoading = $false
+$ui.LangSelect.Add_SelectionChanged({ Set-Language $(if ($ui.LangSelect.SelectedIndex -eq 1) { 'en' } else { 'de' }) })
 $ui.BtnLayoutCards.Add_Checked({ Set-Layout 'cards' })
 $ui.BtnLayoutSmall.Add_Checked({ Set-Layout 'small' })
 $ui.BtnLayoutList.Add_Checked({ Set-Layout 'list' })
@@ -5494,8 +6917,8 @@ $script:Window.Add_ContentRendered({
     if ($script:Started) { return }
     $script:Started = $true
     if ($ConfigError) {
-        Write-Log "Konfiguration: $ConfigError"
-        [void](Show-Message ("Die Programmauswahl (programme.json) konnte nicht gelesen werden:`n`n$ConfigError") -Icon Warning -Owner $script:Window)
+        Write-Log ((T 'Konfiguration: {0}') -f $ConfigError)
+        [void](Show-Message ((T 'Die Programmauswahl (programme.json) konnte nicht gelesen werden:') + "`n`n" + $ConfigError) -Icon Warning -Owner $script:Window)
     }
     Watch-AutoUpdate
     Start-Init
@@ -5506,11 +6929,10 @@ $script:Window.Add_Closing({
     param($s, $e)
     $busy = $script:CurrentOp -or $script:OpQueue.Count -gt 0 -or $script:CleanupRunning -or $script:BootstrapRunning -or $script:ConRunner
     if ($busy) {
-        $q = "Es werden gerade noch Programme installiert, aktualisiert oder entfernt.`n`nBitte warten Sie, bis alles fertig ist. Trotzdem beenden? (Der laufende Vorgang wird dann abgebrochen.)"
+        $q = (T 'Es werden gerade noch Programme installiert, aktualisiert oder entfernt.') + "`n`n" + (T 'Bitte warten Sie, bis alles fertig ist. Trotzdem beenden? (Der laufende Vorgang wird dann abgebrochen.)')
         if ((Show-Message $q -Buttons YesNo -Icon Warning -Owner $script:Window) -ne 'Yes') { $e.Cancel = $true; return }
     } elseif ($script:HeldOps.Count -gt 0) {
-        $q = (Get-CountText $script:HeldOps.Count 'Vorgang wartet' 'Vorgänge warten') + ' in der Konsole noch auf „Ausführen“ und ' +
-             $(if ($script:HeldOps.Count -eq 1) { 'wird' } else { 'werden' }) + ' beim Beenden verworfen. Trotzdem beenden?'
+        $q = Get-CountText $script:HeldOps.Count (T '{0} Vorgang wartet in der Konsole noch auf „Ausführen“ und wird beim Beenden verworfen. Trotzdem beenden?') (T '{0} Vorgänge warten in der Konsole noch auf „Ausführen“ und werden beim Beenden verworfen. Trotzdem beenden?')
         if ((Show-Message $q -Buttons YesNo -Icon Question -Owner $script:Window) -ne 'Yes') { $e.Cancel = $true; return }
     }
     $script:Closing = $true
@@ -5519,7 +6941,7 @@ $script:Window.Add_Closing({
     $script:HeldOps.Clear()
     if ($script:ConRunner) { $script:ConRunner.Kill() }
     if ($script:CurrentOp -and $script:CurrentOp.Runner) {
-        try { Write-OpLog $script:CurrentOp 'Software-Center wird beendet – laufender Vorgang wird abgebrochen.' } catch { }
+        try { Write-OpLog $script:CurrentOp (T 'Software-Center wird beendet – laufender Vorgang wird abgebrochen.') } catch { }
         $script:CurrentOp.Runner.Kill()
     }
 })
@@ -5544,7 +6966,7 @@ $script:Window.Add_PreviewKeyDown({
 
 $script:Window.Dispatcher.Add_UnhandledException({
     param($s, $e)
-    try { Write-Log "Unerwarteter Fehler: $($e.Exception.Message)" } catch { }
+    try { Write-Log ((T 'Unerwarteter Fehler: {0}') -f $e.Exception.Message) } catch { }
     $e.Handled = $true
 })
 
@@ -5568,7 +6990,7 @@ $script:Timer.Add_Tick({
         Update-Counts
         Update-EmptyState
     } catch {
-        try { Write-Log "Interner Fehler: $($_.Exception.Message)" } catch { }
+        try { Write-Log ((T 'Interner Fehler: {0}') -f $_.Exception.Message) } catch { }
     } finally {
         $script:InTick = $false
     }
@@ -5580,7 +7002,7 @@ $script:Timer.Start()
 #endregion
 
 } catch {
-    [void](Show-Message ("Das Software-Center konnte nicht gestartet werden:`n`n" + $_.Exception.Message + "`n`n" + $_.InvocationInfo.PositionMessage) -Icon Error)
+    [void](Show-Message ((T 'Das Software-Center konnte nicht gestartet werden:') + "`n`n" + $_.Exception.Message + "`n`n" + $_.InvocationInfo.PositionMessage) -Icon Error)
 }
 
 # Prozess sicher beenden – auch wenn noch ein Hintergrund-Arbeiter läuft (z. B. das Aufräumen).
