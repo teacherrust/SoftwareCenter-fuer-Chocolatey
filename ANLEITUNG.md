@@ -1,6 +1,6 @@
 # Software-Center für Chocolatey
 
-**Version 1.9** · © 2026 Volker Rust (mit Hilfe von KI erstellt) · MIT-Lizenz (siehe `LICENSE`)
+**Version 1.10** · © 2026 Volker Rust (mit Hilfe von KI erstellt) · MIT-Lizenz (siehe `LICENSE`)
 
 Grafische Oberfläche im App-Store-Stil. Kollegen können damit Programme installieren, aktualisieren und entfernen, ohne die Kommandozeile zu benutzen.
 
@@ -118,6 +118,30 @@ Einstellungen, Lesezeichen und Daten bleiben dabei erhalten. Die Installer schre
 
 Eigene Programme erkennt das Software-Center über `"erkennung"` in `programme.json` (siehe unten).
 
+Wird für ein Programm die Herstellerversion angeboten (nächster Abschnitt), vergleicht der Umstieg mit ihr statt mit der Version im Katalog.
+
+### Herstellerversion: wenn ein Chocolatey-Paket nicht mehr gepflegt wird
+
+Chocolatey-Pakete werden von Freiwilligen gepflegt. Meist erscheint eine neue Version wenige Tage nach dem Hersteller. Manchmal bleibt ein Paket aber dauerhaft stehen, etwa weil der Betreuer aufgehört hat. Für solche Programme kann das Software-Center die Version direkt vom Hersteller installieren. Das wird in `programme.json` je Programm eingeschaltet (`"hersteller"`, siehe unten). Es geht für Programme, die ihre Windows-Installer als Release auf GitHub veröffentlichen, z. B. FreeCAD.
+
+So läuft es:
+
+1. Beim Start schaut das Software-Center höchstens einmal am Tag nach dem neuesten Release des Herstellers. Vorabversionen zählen nicht.
+2. Angeboten wird die Herstellerversion erst, wenn sie neuer ist als das Paket im Chocolatey-Katalog **und** schon länger als die Wartezeit erschienen ist (Standard: 14 Tage). Hängt das Paket nur ein paar Tage hinterher, ändert sich nichts. Ist das Paket gar nicht (mehr) im Katalog, gibt es keine Wartezeit.
+3. Dann steht beim Programm „Version 26.3 · vom Hersteller“, unter „Updates“ entsprechend „1.1.4.1 → 26.3 · vom Hersteller“. Installieren, Aktualisieren und Übernehmen gehen wie gewohnt mit einem Klick. Der Tooltip erklärt, warum die Herstellerversion kommt.
+4. Das Protokoll nennt jede neu gefundene Herstellerversion und das Datum, ab dem sie angeboten wird, falls das Paket bis dahin nicht nachzieht.
+
+Was dabei passiert:
+
+- Das Software-Center erzeugt ein kleines Chocolatey-Paket mit **derselben Paket-ID** und der Version des Herstellers (z. B. `freecad 26.3`). Es enthält nur ein Installationsskript. Das lädt die Datei des Herstellers von GitHub und prüft sie mit der SHA256-Prüfsumme, die GitHub zu der Datei angibt. Gibt es keine Prüfsumme, wird die Herstellerversion nicht angeboten.
+- Chocolatey verwaltet das Programm damit weiter. Es steht unter „Installiert“ und lässt sich wie jedes andere entfernen und reparieren.
+- Zieht das Paket im Katalog nach, kommen die Updates wieder von dort. Umstellen muss man nichts.
+- Die automatischen Updates installieren keine Herstellerversionen, lassen eine installierte aber in Ruhe (das Paket im Katalog ist ja älter). Kommt beim Hersteller eine weitere Version, erscheint sie nach derselben Wartezeit unter „Updates“.
+- Das „⋯“-Menü des Programms hat dazu den Eintrag „Release beim Hersteller ansehen“.
+- Das erzeugte Paket liegt nur während der Sitzung im TEMP-Ordner und wird beim Beenden gelöscht. Chocolatey behält seine eigene Kopie.
+- Das zuletzt gefundene Release steht in `C:\ProgramData\SoftwareCenter\hersteller.json`. Wer die Datei löscht, lässt beim nächsten Start neu nachsehen.
+- GitHub beantwortet ohne Anmeldung 60 Abfragen pro Stunde je Internetanschluss, also für die ganze Schule. Weil jeder Rechner höchstens einmal am Tag je Programm fragt, reicht das in der Regel. Ist das Limit erreicht, steht ein Hinweis im Protokoll und das Software-Center fragt beim nächsten Start wieder.
+
 ### Automatische Updates
 
 Unter **Einstellungen → Automatische Updates** lässt sich einstellen, dass alle Programme regelmäßig im Hintergrund aktualisiert werden: täglich oder wöchentlich zu einer festen Uhrzeit, auch wenn niemand angemeldet ist. Nach „Übernehmen“ legt das Software-Center in der Windows-Aufgabenplanung die Aufgabe `\Software-Center\Automatische Updates` an. Sie läuft als SYSTEM.
@@ -191,6 +215,17 @@ Ein Eintrag sieht so aus:
 - `installArgumente` *(optional)*: entspricht `--install-arguments`
 - `keineUpdates` *(optional)*: `true` = nach der Installation automatisch von Updates ausnehmen (z. B. für Prüfungssoftware in fester Version)
 - `erkennung` *(optional)*: regulärer Ausdruck für den Namen in „Apps & Features“, mit dem der Umstieg ein von Hand installiertes Programm erkennt, z. B. `"^GeoGebra Classic"`
+- `hersteller` *(optional)*: Herstellerversion, falls das Chocolatey-Paket nicht mehr gepflegt wird (siehe „Herstellerversion“ oben). Beispiel FreeCAD:
+
+  ```json
+  "hersteller": { "github": "FreeCAD/FreeCAD", "datei": "FreeCAD_*-Windows-x86_64*-installer.exe", "installArgumente": "/S", "wartezeit": 14 }
+  ```
+  - `github`: das Projekt auf GitHub als `Besitzer/Projekt`. Die ganze Adresse `https://github.com/…` geht auch.
+  - `datei`: Muster für den Dateinamen im Release. `*` steht für beliebige Zeichen. Das Muster muss auf `.exe` oder `.msi` enden. Die erste passende Datei zählt. Am besten so allgemein, dass es auch zu künftigen Releases passt, und so genau, dass keine andere Datei passt (z. B. die ARM-Version).
+  - `installArgumente`: Parameter für die Installation ohne Rückfragen. Bei `.exe` Pflicht, meist `/S` (NSIS-Installer) oder `/VERYSILENT /NORESTART` (Inno Setup). Bei `.msi` ist `/qn /norestart` voreingestellt.
+  - `wartezeit` *(optional)*: Tage nach dem Erscheinen beim Hersteller, ab denen die Herstellerversion angeboten wird, wenn das Paket nicht nachgezogen hat. Standard: 14.
+
+  Ist eine Angabe falsch, steht beim Start ein Hinweis im Protokoll, und das Programm bleibt beim Paket aus dem Katalog.
 - `varianten` *(optional)*: mehrere Pakete auf einer Kachel mit Umschalter, so wie bei Firefox:
 
   ```json
@@ -239,6 +274,11 @@ Es gibt zwei Wege:
 MIT-Lizenz, © 2026 Volker Rust (mit Hilfe von KI erstellt). Das Software-Center darf frei benutzt, kopiert, verändert und weitergegeben werden, auch an andere Schulen. Der Copyright-Hinweis und der Lizenztext (Datei `LICENSE`) müssen dabei erhalten bleiben. Es gibt keine Gewährleistung.
 
 ## Änderungen
+
+### 1.10
+- **Herstellerversion**: Wird ein Chocolatey-Paket nicht mehr gepflegt, installiert das Software-Center die Version direkt vom Hersteller (Release auf GitHub, mit Prüfsumme) als Paket mit derselben ID. So bleibt das Programm in Chocolatey, und zieht das Paket nach, geht es dort weiter. Angeboten wird sie erst nach einer Wartezeit (Standard: 14 Tage). Einzuschalten je Programm mit `"hersteller"` in `programme.json`.
+- **FreeCAD** in der Vorauswahl (Unterricht & Naturwissenschaft), mit Herstellerversion. Der Umstieg erkennt von Hand installiertes FreeCAD.
+- Die automatische Reparatur installiert immer genau die installierte Version neu.
 
 ### 1.9
 - **Neue Version des Software-Centers**: Beim Start wird höchstens einmal am Tag auf GitHub nach einem neuen Release gesucht. Das Software-Center fragt dann einmal, ob es die neue Version übernehmen soll, und zeigt einen Hinweis in der Statuszeile. In den Einstellungen gibt es dazu „Was ist neu?“, „Nach neuer Version suchen“ und „Jetzt aktualisieren“.

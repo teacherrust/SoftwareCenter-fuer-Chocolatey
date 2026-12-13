@@ -10,6 +10,7 @@ Eine grafische Oberfläche im App-Store-Stil für den Windows-Paketmanager [Choc
 - Updates einzeln oder gesammelt, auf Wunsch automatisch als geplante Aufgabe
 - Erkennt geöffnete Programme vor einem Update und prüft MSI-Programme (z. B. LibreOffice) auf Beschädigung, mit „Reparieren“
 - Übernahme von Hand installierter Programme in Chocolatey („Umstieg“)
+- Herstellerversion für Programme, deren Chocolatey-Paket nicht mehr gepflegt wird: direkt aus dem GitHub-Release, mit Prüfsumme, weiter über Chocolatey verwaltet
 - Reiter „Konsole“ für Profis: die nächsten choco-Befehle ansehen und ändern, eigene Befehle ausführen
 - Oberfläche auf Deutsch oder Englisch
 - „Auf diesem Computer installieren“: Programme-Ordner, Startmenü und Eintrag unter Windows-Einstellungen → Apps
@@ -51,6 +52,7 @@ An app-store-style graphical front end for the Windows package manager [Chocolat
 - Updates one by one or all at once, optionally automatic as a scheduled task
 - Detects open programs before an update and checks MSI programs (e.g. LibreOffice) for damaged installations, with “Repair”
 - Takes over programs that were installed by hand into Chocolatey
+- Vendor version for programs whose Chocolatey package is no longer maintained: straight from the GitHub release, checksum-verified, still managed by Chocolatey
 - “Console” tab for experts: view and edit the next choco commands, run your own commands
 - User interface in German or English
 - “Install on this computer”: Program Files folder, Start menu and an entry under Windows Settings → Apps

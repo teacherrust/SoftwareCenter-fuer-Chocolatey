@@ -41,8 +41,12 @@
     Version 1.9: Sucht beim Start (höchstens einmal am Tag) auf GitHub nach einem neuen Release und bietet an,
     sich selbst zu aktualisieren: laden, prüfen, ersetzen, neu starten. Eine angepasste programme.json bleibt.
 
+    Version 1.10: Herstellerversion für Programme, deren Chocolatey-Paket nicht mehr gepflegt wird ("hersteller" in
+    programme.json): Ist die Version auf GitHub länger als die Wartezeit (Standard 14 Tage) neuer als das Paket,
+    installiert das Software-Center sie als eigenes Paket mit derselben ID – mit Prüfsumme, weiter über Chocolatey.
+
 .NOTES
-    Version: 1.9
+    Version: 1.10
     Copyright (c) 2026 Volker Rust (mit Hilfe von KI erstellt)
     Lizenz:  MIT – siehe Datei LICENSE
     Projekt: https://github.com/teacherrust/SoftwareCenter-fuer-Chocolatey
@@ -72,7 +76,7 @@ $AppDir     = Split-Path -Parent $MyInvocation.MyCommand.Path
 $ScriptPath = $MyInvocation.MyCommand.Path
 $PsExe      = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
 $AppName    = 'Software-Center'
-$AppVersion = '1.9'
+$AppVersion = '1.10'
 $AppUrl     = 'https://github.com/teacherrust/SoftwareCenter-fuer-Chocolatey'
 
 #region ---------- Sprache: Deutsch (Standard) oder Englisch ----------
@@ -711,6 +715,36 @@ Das Software-Center benötigt Chocolatey, um Programme zu installieren. Soll Cho
 Chocolatey wurde installiert. ⇒ Chocolatey was installed.
 Die Installation von Chocolatey ist fehlgeschlagen. {0} ⇒ Installing Chocolatey failed. {0}
 Chocolatey konnte nicht installiert werden. Die Details stehen im Protokoll. ⇒ Chocolatey could not be installed. See the log for details.
+
+# Herstellerversion (Chocolatey-Paket wird nicht mehr gepflegt)
+vom Hersteller ⇒ from the vendor
+Release beim Hersteller ansehen ({0}) ⇒ View the vendor's release ({0})
+Bereite die Herstellerversion vor … ⇒ Preparing the vendor version …
+Die Herstellerversion konnte nicht vorbereitet werden – Details im Protokoll. ⇒ The vendor version could not be prepared – see the log for details.
+FEHLER: Die Herstellerversion von {0} konnte nicht vorbereitet werden: {1} ⇒ ERROR: The vendor version of {0} could not be prepared: {1}
+Herstellerversion {0}: {1} von {2} (SHA256 {3}). Das Chocolatey-Paket ist auf Version {4} stehen geblieben. ⇒ Vendor version {0}: {1} from {2} (SHA256 {3}). The Chocolatey package is stuck at version {4}.
+Herstellerversion: Das Paket ist nicht (mehr) im Chocolatey-Katalog. ⇒ Vendor version: the package is not (or no longer) in the Chocolatey catalog.
+Herstellerversion: Das Chocolatey-Paket steht noch auf {0}, obwohl Version {1} schon am {2} erschienen ist (vor {3} Tagen). ⇒ Vendor version: the Chocolatey package is still at {0}, although version {1} was released on {2} ({3} days ago).
+Installieren und Aktualisieren laufen deshalb über die Datei des Herstellers ({0}) – direkt von GitHub und mit Prüfsumme geprüft. Zieht das Paket nach, geht es dort wie gewohnt weiter. ⇒ Installs and updates therefore use the vendor's file ({0}) – straight from GitHub and verified with its checksum. Once the package catches up, updates come from there again as usual.
+{0}: Das Paket ist nicht im Chocolatey-Katalog – angeboten wird die Herstellerversion {1}. ⇒ {0}: the package is not in the Chocolatey catalog – the vendor version {1} is offered instead.
+{0}: Das Chocolatey-Paket ({1}) hängt seit {2} Tagen hinter der Herstellerversion {3} – angeboten wird die Herstellerversion. ⇒ {0}: the Chocolatey package ({1}) has been behind the vendor version {3} for {2} days – the vendor version is offered instead.
+{0}: Version {1} gibt es seit dem {2} beim Hersteller, das Chocolatey-Paket steht noch auf {3}. Zieht es bis zum {4} nicht nach, bietet das Software-Center die Herstellerversion an. ⇒ {0}: version {1} has been available from the vendor since {2}; the Chocolatey package is still at {3}. If it has not caught up by {4}, the Software-Center offers the vendor version.
+programme.json, „hersteller“ bei {0} ⇒ programme.json, “hersteller” for {0}
+„github“ muss „Besitzer/Projekt“ lauten, z. B. „FreeCAD/FreeCAD“. ⇒ “github” must be “owner/project”, e.g. “FreeCAD/FreeCAD”.
+„datei“ muss ein Muster für eine .exe- oder .msi-Datei sein, z. B. „*Windows-x86_64-installer.exe“. ⇒ “datei” must be a pattern for an .exe or .msi file, e.g. “*Windows-x86_64-installer.exe”.
+Für eine .exe-Datei fehlt „installArgumente“ für die Installation ohne Rückfragen, z. B. „/S“. ⇒ For an .exe file, “installArgumente” for a silent installation is missing, e.g. “/S”.
+Suche nach Herstellerversionen fehlgeschlagen: {0} ⇒ Checking for vendor versions failed: {0}
+Herstellerversion von {0} ({1}) nicht abrufbar: {2} ⇒ Vendor version of {0} ({1}) could not be retrieved: {2}
+Herstellerversion von {0}: aus dem Release „{1}“ lässt sich keine Versionsnummer lesen. ⇒ Vendor version of {0}: no version number can be read from the release “{1}”.
+Herstellerversion von {0}: Im Release {1} passt keine Datei zu „{2}“. ⇒ Vendor version of {0}: no file in release {1} matches “{2}”.
+Herstellerversion von {0}: GitHub nennt für {1} keine Prüfsumme – sie wird deshalb nicht angeboten. ⇒ Vendor version of {0}: GitHub lists no checksum for {1}, so it is not offered.
+GitHub lässt gerade keine weiteren Abfragen zu (Limit pro Stunde) – nächster Versuch beim nächsten Start. ⇒ GitHub is not accepting further requests right now (hourly limit) – next attempt at the next start.
+Ungültige Download-Adresse: {0} ⇒ Invalid download address: {0}
+Für die Datei des Herstellers fehlt die Prüfsumme (SHA256). ⇒ The checksum (SHA256) for the vendor's file is missing.
+Vom Software-Center erzeugt: Herstellerversion von {0}, weil das Chocolatey-Paket nicht mehr aktuell ist. ⇒ Created by the Software-Center: vendor version of {0}, because the Chocolatey package is out of date.
+Quelle: {0} ⇒ Source: {0}
+Herstellerversion, vom Software-Center erzeugt: {0} von {1} (SHA256 {2}). Das Chocolatey-Paket war zu diesem Zeitpunkt auf Version {3}. ⇒ Vendor version, created by the Software-Center: {0} from {1} (SHA256 {2}). At that time the Chocolatey package was at version {3}.
+choco pack meldet Code {0}: {1} ⇒ choco pack reports code {0}: {1}
 '@
 }
 
@@ -1605,6 +1639,20 @@ namespace ChocoGui
         }
         public void RaiseForeign() { Raise("ForeignHint"); Raise("SubLine"); Raise("ToolTipText"); RaiseState(); }
 
+        // ---- Herstellerversion: das Chocolatey-Paket hängt dauerhaft hinterher (programme.json: "hersteller") ----
+        private string _vendor;
+        private string _vendorNote = "";
+        public string VendorVersion { get { return _vendor; } }
+        public bool HasVendorVersion { get { return !string.IsNullOrEmpty(_vendor); } }
+        public string VendorNote { get { return _vendorNote; } }
+        public void SetVendor(string version, string note)
+        {
+            if (_vendor == version && _vendorNote == (note ?? "")) return;
+            _vendor = version; _vendorNote = note ?? "";
+            Raise("VendorVersion"); Raise("HasVendorVersion"); Raise("SubLine"); Raise("ToolTipText");
+        }
+        private bool IsVendorUpdate { get { return HasVendorVersion && _available == _vendor; } }
+
         // ---- Varianten (z. B. Firefox ESR / aktuell) und Vorgaben aus programme.json ----
         public System.Collections.ObjectModel.ObservableCollection<VariantOption> Variants { get; set; }
         public bool HasVariants { get { return Variants != null && Variants.Count > 1; } }
@@ -1616,10 +1664,11 @@ namespace ChocoGui
             get
             {
                 string ver = Loc.T("Version") + " ";
-                if (HasUpdate) return ver + _installed + "  →  " + _available;
+                if (HasUpdate) return ver + _installed + "  →  " + _available + (IsVendorUpdate ? "  ·  " + Loc.T("vom Hersteller") : "");
                 if (IsInstalled && _pinned) return ver + _installed + "  ·  " + Loc.T("keine Updates");
                 if (IsInstalled) return ver + _installed;
                 if (_foreign) return ver + (string.IsNullOrEmpty(ForeignVersion) ? "?" : ForeignVersion) + "  ·  " + Loc.T("ohne Software-Center");
+                if (HasVendorVersion) return ver + _vendor + "  ·  " + Loc.T("vom Hersteller");
                 string s = string.IsNullOrEmpty(_latest) ? "" : ver + _latest;
                 if (_downloads > 0) s += (s.Length > 0 ? "  ·  " : "") + FormatDownloads(_downloads);
                 return s.Length > 0 ? s : _id;
@@ -1658,6 +1707,7 @@ namespace ChocoGui
                 else if (HasScanNote)
                     t += "\n\n" + Loc.T("Virenscan: Einzelne Scanner (VirusTotal) melden einen Treffer. Die Chocolatey-Moderatoren haben das bei der Freigabe geprüft – ein typischer Fehlalarm, z. B. bei Packprogrammen oder Download-Werkzeugen.");
                 if (_foreign) t += "\n\n" + ForeignHint + (string.IsNullOrEmpty(ForeignName) ? "" : "\n" + Loc.F("Gefunden: {0}", ForeignName));
+                if (HasVendorVersion && _vendorNote.Length > 0) t += "\n\n" + _vendorNote;
                 if (_pinned && IsInstalled)
                     t += "\n\n" + (string.IsNullOrEmpty(_available) ? Loc.T("Von Updates ausgenommen.") : Loc.F("Von Updates ausgenommen (verfügbar wäre Version {0}).", _available));
                 if (_broken)
@@ -2466,6 +2516,120 @@ switch ($Kind) {
             return [pscustomobject]@{ Ok = $false; Dir = ''; Version = ''; OfficialConfig = $null; Error = $m }
         }
     }
+
+    'vendorcheck' {
+        # Herstellerversion: neuestes Release (ohne Vorabversionen) über die GitHub-API – Version, Datum, passende Datei
+        # samt SHA256-Prüfsumme. Wird nur für Programme mit "hersteller" in programme.json und höchstens einmal am Tag abgefragt.
+        $res = New-Object System.Collections.Generic.List[object]
+        foreach ($q in @($P.Items)) {
+            $o = [ordered]@{ Id = [string]$q.Id; Ok = $false; Error = ''; Tag = ''; Version = ''; Published = ''; Release = ''; Asset = ''; Url = ''; Sha256 = ''; Size = 0 }
+            try {
+                $req = [System.Net.HttpWebRequest]::Create('https://api.github.com/repos/' + $q.Repo + '/releases/latest')
+                $req.Timeout = 15000
+                $req.ReadWriteTimeout = 15000
+                $req.UserAgent = 'ChocoGui-SoftwareCenter'
+                $req.Accept = 'application/vnd.github+json'
+                if ($req.Proxy) { $req.Proxy.Credentials = [System.Net.CredentialCache]::DefaultNetworkCredentials }
+                $resp = $req.GetResponse()
+                try {
+                    $sr = New-Object System.IO.StreamReader($resp.GetResponseStream(), [System.Text.Encoding]::UTF8)
+                    $j = $sr.ReadToEnd() | ConvertFrom-Json
+                } finally { $resp.Close() }
+                $o.Tag = [string]$j.tag_name
+                $o.Published = [string]$j.published_at
+                $o.Release = [string]$j.html_url
+                # Versionsnummer aus dem Tag („26.3“, „v1.2.3“, „release-2.0“), höchstens vier Teile, ohne führende Nullen
+                $m = [regex]::Match($o.Tag, '\d{1,9}(\.\d{1,9})*')
+                if ($m.Success) {
+                    $parts = @($m.Value.Split('.') | Select-Object -First 4 | ForEach-Object { [string][long]$_ })
+                    if ($parts.Count -eq 1) { $parts += '0' }
+                    $o.Version = $parts -join '.'
+                }
+                foreach ($a in @($j.assets)) {
+                    if (-not $a -or [string]$a.name -notlike $q.Pattern) { continue }
+                    $o.Asset = [string]$a.name
+                    $o.Url = [string]$a.browser_download_url
+                    $o.Size = [long]$a.size
+                    if ([string]$a.digest -match '^sha256:([0-9a-fA-F]{64})$') { $o.Sha256 = $matches[1].ToUpperInvariant() }
+                    break
+                }
+                $o.Ok = $true
+            } catch {
+                $ex = $_.Exception
+                while ($ex.InnerException -and $ex -isnot [System.Net.WebException]) { $ex = $ex.InnerException }
+                $o.Error = $ex.Message
+                if ($ex -is [System.Net.WebException] -and $ex.Response -and [int]$ex.Response.StatusCode -in 403, 429) {
+                    $o.Error = T 'GitHub lässt gerade keine weiteren Abfragen zu (Limit pro Stunde) – nächster Versuch beim nächsten Start.'
+                }
+            }
+            $res.Add([pscustomobject]$o)
+        }
+        return [pscustomobject]@{ Items = $res.ToArray() }
+    }
+
+    'vendorpack' {
+        # Herstellerversion als Chocolatey-Paket mit derselben ID erzeugen (z. B. freecad 26.3). Es enthält nur ein
+        # Installationsskript, das die Datei des Herstellers lädt und mit der Prüfsumme von GitHub prüft. So verwaltet
+        # Chocolatey das Programm weiter; sobald das Paket im Katalog nachzieht, geht es dort mit Updates weiter.
+        $o = $P.Offer
+        try {
+            if ([string]$o.Url -notmatch '^https://[^\s''"]+$') { throw ((T 'Ungültige Download-Adresse: {0}') -f $o.Url) }
+            if ([string]$o.Sha256 -notmatch '^[0-9A-F]{64}$') { throw (T 'Für die Datei des Herstellers fehlt die Prüfsumme (SHA256).') }
+            $q = { param($s) ([string]$s).Replace("'", "''") }
+            $x = { param($s) [System.Security.SecurityElement]::Escape([string]$s) }
+            $src = Join-Path $P.Dir ('quelle\' + $o.Id)
+            if (Test-Path -LiteralPath $src) { Remove-Item -LiteralPath $src -Recurse -Force }
+            New-Item -ItemType Directory -Path (Join-Path $src 'tools') -Force | Out-Null
+            $utf8 = New-Object System.Text.UTF8Encoding($false)
+            $installPs = @(
+                ('# ' + ((T 'Vom Software-Center erzeugt: Herstellerversion von {0}, weil das Chocolatey-Paket nicht mehr aktuell ist.') -f $o.Title)),
+                ('# ' + ((T 'Quelle: {0}') -f $o.Release)),
+                '$ErrorActionPreference = ''Stop''',
+                '$packageArgs = @{',
+                '  packageName    = $env:ChocolateyPackageName',
+                ("  fileType       = '" + (& $q $o.FileType) + "'"),
+                ("  url            = '" + (& $q $o.Url) + "'"),
+                ("  checksum       = '" + $o.Sha256 + "'"),
+                "  checksumType   = 'sha256'",
+                ("  silentArgs     = '" + (& $q $o.Args) + "'"),
+                '  validExitCodes = @(0, 3010, 1641)',
+                '}',
+                'Install-ChocolateyPackage @packageArgs') -join "`r`n"
+            [System.IO.File]::WriteAllText((Join-Path $src 'tools\chocolateyinstall.ps1'), $installPs + "`r`n", $utf8)
+            $desc = (T 'Herstellerversion, vom Software-Center erzeugt: {0} von {1} (SHA256 {2}). Das Chocolatey-Paket war zu diesem Zeitpunkt auf Version {3}.') -f $o.Asset, $o.Release, $o.Sha256, $(if ($o.ChocoVersion) { $o.ChocoVersion } else { '?' })
+            $nuspec = @(
+                '<?xml version="1.0" encoding="utf-8"?>',
+                '<package xmlns="http://schemas.microsoft.com/packaging/2015/06/nuspec.xsd">',
+                '  <metadata>',
+                ('    <id>' + (& $x $o.Id) + '</id>'),
+                ('    <version>' + (& $x $o.Version) + '</version>'),
+                ('    <title>' + (& $x $o.Title) + '</title>'),
+                ('    <authors>' + (& $x $o.Owner) + '</authors>'),
+                ('    <projectUrl>' + (& $x ('https://github.com/' + $o.Repo)) + '</projectUrl>'),
+                '    <tags>softwarecenter herstellerversion</tags>',
+                ('    <summary>' + (& $x ($o.Title + ' ' + $o.Version)) + '</summary>'),
+                ('    <description>' + (& $x $desc) + '</description>'),
+                '  </metadata>',
+                '  <files>',
+                '    <file src="tools\**" target="tools" />',
+                '  </files>',
+                '</package>') -join "`r`n"
+            $nuspecPath = Join-Path $src ($o.Id + '.nuspec')
+            [System.IO.File]::WriteAllText($nuspecPath, $nuspec + "`r`n", $utf8)
+            # Nur ein Paket je Programm im Ordner – dann kann choco kein älteres erwischen
+            foreach ($old in @(Get-ChildItem -LiteralPath $P.Dir -Filter ($o.Id + '.*.nupkg') -File -ErrorAction SilentlyContinue)) { Remove-Item -LiteralPath $old.FullName -Force }
+            $r = Invoke-Proc -File $P.File -Arguments ('pack "' + $nuspecPath + '" --outputdirectory="' + $P.Dir + '" --limit-output') -TimeoutSec 180
+            $pkg = @(Get-ChildItem -LiteralPath $P.Dir -Filter ($o.Id + '.*.nupkg') -File -ErrorAction SilentlyContinue)
+            if ($r.ExitCode -ne 0 -or $pkg.Count -eq 0) {
+                throw ((T 'choco pack meldet Code {0}: {1}') -f $r.ExitCode, ((@($r.Lines) + @($r.Error) | Where-Object { $_ }) -join ' '))
+            }
+            return [pscustomobject]@{ Ok = $true; Package = $pkg[0].FullName; Error = '' }
+        } catch {
+            $m = $_.Exception.Message
+            if ($_.Exception.InnerException) { $m = $_.Exception.InnerException.Message }
+            return [pscustomobject]@{ Ok = $false; Package = ''; Error = $m }
+        }
+    }
 }
 '@
 $WorkerScript = 'param([string]$Kind, [hashtable]$P, $Log, $LocMap)' + "`r`n" + $LocCode + "`r`n" + $SharedCode + "`r`n" + $WorkerBody
@@ -2560,7 +2724,8 @@ try {
     # Beschädigte MSI-Installationen finden (z. B. LibreOffice, das während eines Updates geöffnet war).
     # Hat ein solches Paket ohnehin ein Update, schreibt das Update alle Dateien neu – dann ist keine Reparatur nötig.
     $r2 = Invoke-Logged $ChocoExe 'list -r' 300 -NoLog
-    $installed = @(foreach ($l in $r2.Lines) { if ($l -match '^([^|\s]+)\|') { $matches[1] } })
+    $instVer = @{}
+    $installed = @(foreach ($l in $r2.Lines) { if ($l -match '^([^|\s]+)\|([^|\s]*)') { $instVer[$matches[1].ToLowerInvariant()] = $matches[2]; $matches[1] } })
     $brokenInfo = @(Get-BrokenMsiPackages $root $installed (Read-MsiKnown $DataDir) | Where-Object { $_.Broken })
     foreach ($b in $brokenInfo) { Write-AutoLog ((T 'Beschädigte Installation erkannt: {0} – fehlende Dateien: {1}') -f $b.Id, ((@($b.Files) | Select-Object -First 5) -join ', ')) }
     $broken = @($brokenInfo | ForEach-Object { $_.Id })
@@ -2608,9 +2773,11 @@ try {
         }
     }
     foreach ($id in $todoRepair) {
-        # Erzwungene Neuinstallation; REINSTALL=ALL REINSTALLMODE=vamus schreibt bei MSI alle Dateien neu
+        # Erzwungene Neuinstallation; REINSTALL=ALL REINSTALLMODE=vamus schreibt bei MSI alle Dateien neu.
+        # Immer die installierte Version – eine Herstellerversion (neuer als der Katalog) würde sonst durch die ältere ersetzt.
         Write-AutoLog ((T 'Repariere: {0}') -f $id)
-        $rr = Invoke-Logged $ChocoExe ('install "' + $id + '" -y --force --no-progress' + (Get-ExtraArgs $id 'REINSTALL=ALL REINSTALLMODE=vamus')) 7200
+        $ver = $instVer[$id.ToLowerInvariant()]
+        $rr = Invoke-Logged $ChocoExe ('install "' + $id + '" -y --force --no-progress' + $(if ($ver) { ' --version="' + $ver + '"' } else { '' }) + (Get-ExtraArgs $id 'REINSTALL=ALL REINSTALLMODE=vamus')) 7200
         if ($rr.ExitCode -in 0, 1641, 3010) {
             $rep += $id
             # Fehlen nach der erfolgreichen Reparatur immer noch Dateien, entfernt das Setup sie selbst – künftig ignorieren
@@ -4087,6 +4254,16 @@ $script:ConCommand     = ''
 $script:ConHistory     = New-Object System.Collections.Generic.List[string]
 $script:ConHistIndex   = 0
 $script:ConTick        = 0
+# Herstellerversion (programme.json: "hersteller")
+$script:VendorCfg      = @{}      # Paket-ID (klein) -> Angaben aus programme.json
+$script:VendorConfigErrors = New-Object System.Collections.Generic.List[string]
+$script:VendorStatePath = Join-Path $script:DataDir 'hersteller.json'
+$script:VendorState    = @{}      # zuletzt gefundenes Release je Paket (gespeichert in hersteller.json)
+$script:VendorLogged   = @{}
+$script:VendorChecking = $false
+$script:ChocoAvail     = @{}      # Updates laut „choco outdated“ (ohne Herstellerversionen)
+# Ordner für die selbst erzeugten Pakete: je Sitzung neu im TEMP-Ordner des (Administrator-)Kontos, beim Beenden gelöscht
+$script:VendorSourceDir = Join-Path $env:TEMP ('SoftwareCenter-Hersteller-' + [guid]::NewGuid().ToString('N'))
 
 $script:Protected = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
 foreach ($p in (@('chocolatey', 'choco-cleaner') + @($Config.geschuetzt))) { if ($p) { [void]$script:Protected.Add([string]$p) } }
@@ -4117,7 +4294,8 @@ $ForeignMap = @(
     @('^TeamViewer', 'teamviewer'), @('^AnyDesk', 'anydesk'), @('^Greenshot', 'greenshot'), @('^ShareX', 'sharex'),
     @('^PDF24', 'pdf24'), @('^SumatraPDF', 'sumatrapdf'), @('^WinDirStat', 'windirstat'), @('^VeraCrypt', 'veracrypt'),
     @('^Arduino IDE', 'arduino'), @('^OpenShot', 'openshot'), @('^Filius', 'filius'), @('^BlueJ', 'bluej'),
-    @('^PyCharm Community', 'pycharm-community'), @('^PyCharm \d', 'pycharm'), @('^Obsidian', 'obsidian'), @('^Xournal\+\+', 'xournalplusplus')
+    @('^PyCharm Community', 'pycharm-community'), @('^PyCharm \d', 'pycharm'), @('^Obsidian', 'obsidian'), @('^Xournal\+\+', 'xournalplusplus'),
+    @('^FreeCAD \d', 'freecad')
 )
 
 $script:Pool = [RunspaceFactory]::CreateRunspacePool(1, 6)
@@ -4571,8 +4749,10 @@ function Find-ForeignPackage([string]$Name) {
 
 function Get-ForeignMode($It) {
     if ($It.ForeignScope -eq 'user') { return 'user' }
-    if (-not $It.LatestVersion) { return 'upgrade' }
-    $c = Compare-LooseVersion $It.ForeignVersion $It.LatestVersion
+    # Hängt das Paket dauerhaft hinterher, zählt die Herstellerversion
+    $latest = $(if ($It.HasVendorVersion) { $It.VendorVersion } else { $It.LatestVersion })
+    if (-not $latest) { return 'upgrade' }
+    $c = Compare-LooseVersion $It.ForeignVersion $latest
     if ($c -gt 0) { return 'register' }     # vorhandene Version ist neuer als das Paket: nur übernehmen, nichts installieren
     if ($c -eq 0) { return 'same' }
     return 'upgrade'
@@ -4653,6 +4833,206 @@ function Set-ForeignState($Entries) {
 
 function Invoke-AdoptAll {
     foreach ($it in @($script:ForeignList)) { if ($it.CanAdopt -and $it.ForeignMode -ne 'user') { Add-Operation 'adopt' $it } }
+}
+#endregion
+
+#region ---------- Herstellerversion: wenn das Chocolatey-Paket nicht mehr gepflegt wird ----------
+# Für Programme mit "hersteller" in programme.json wird höchstens einmal am Tag das neueste GitHub-Release abgefragt.
+# Angeboten wird die Herstellerversion erst, wenn sie neuer ist als das Paket im Katalog UND schon länger als die
+# Wartezeit (Standard 14 Tage) erschienen ist – hängt das Paket nur ein paar Tage hinterher, passiert nichts.
+# Installiert wird sie als selbst erzeugtes Paket mit derselben ID (Start-VendorPack): Chocolatey verwaltet das
+# Programm weiter, und sobald das Paket im Katalog nachzieht, kommen die Updates wieder von dort.
+function Compare-VendorVersion([string]$A, [string]$B) {
+    # Teil für Teil, fehlende Teile zählen als 0: 26.3 = 26.3.0 < 26.3.1; 1.1.4 < 1.1.4.1 (Paket-Korrektur). -1 / 0 / 1
+    $x = @([regex]::Matches($A, '\d{1,18}') | ForEach-Object { [long]$_.Value })
+    $y = @([regex]::Matches($B, '\d{1,18}') | ForEach-Object { [long]$_.Value })
+    for ($i = 0; $i -lt [Math]::Max($x.Count, $y.Count); $i++) {
+        $p = $(if ($i -lt $x.Count) { $x[$i] } else { 0 })
+        $q = $(if ($i -lt $y.Count) { $y[$i] } else { 0 })
+        if ($p -ne $q) { return $(if ($p -lt $q) { -1 } else { 1 }) }
+    }
+    return 0
+}
+
+function Get-VendorDate([string]$Text) {
+    $d = [datetime]::MinValue
+    if ($Text -and [datetime]::TryParse($Text, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::RoundtripKind, [ref]$d)) { return $d.ToLocalTime() }
+    return $null
+}
+
+function Set-VendorConfig($It, $H) {
+    # "hersteller": { "github": "Besitzer/Projekt", "datei": "*Muster*.exe", "installArgumente": "/S", "wartezeit": 14 }
+    $repo = ([string]$H.github).Trim() -replace '^https?://github\.com/', '' -replace '\.git$', ''
+    $repo = $repo.Trim('/')
+    $pattern = ([string]$H.datei).Trim()
+    $iargs = ([string]$H.installArgumente).Trim()
+    $wait = 14
+    $n = 0
+    if ($null -ne $H.wartezeit -and [int]::TryParse([string]$H.wartezeit, [ref]$n) -and $n -ge 0) { $wait = $n }
+    $problem = ''
+    if ($repo -notmatch '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$') { $problem = T '„github“ muss „Besitzer/Projekt“ lauten, z. B. „FreeCAD/FreeCAD“.' }
+    elseif ($pattern -notmatch '\.(exe|msi)$') { $problem = T '„datei“ muss ein Muster für eine .exe- oder .msi-Datei sein, z. B. „*Windows-x86_64-installer.exe“.' }
+    elseif ($pattern -match '\.exe$' -and -not $iargs) { $problem = T 'Für eine .exe-Datei fehlt „installArgumente“ für die Installation ohne Rückfragen, z. B. „/S“.' }
+    if ($problem) { $script:VendorConfigErrors.Add(('{0}: {1}' -f $It.Id, $problem)); return }
+    $type = $(if ($pattern -match '\.msi$') { 'msi' } else { 'exe' })
+    if (-not $iargs -and $type -eq 'msi') { $iargs = '/qn /norestart' }
+    $script:VendorCfg[$It.Key] = [pscustomobject]@{ Id = $It.Id; Repo = $repo; Pattern = $pattern; Args = $iargs; Type = $type; Wait = $wait }
+}
+
+function Read-VendorState {
+    $st = @{}
+    try {
+        if ($script:VendorStatePath -and (Test-Path -LiteralPath $script:VendorStatePath)) {
+            $j = Get-Content -LiteralPath $script:VendorStatePath -Raw -Encoding UTF8 | ConvertFrom-Json
+            foreach ($p in $j.PSObject.Properties) { $st[$p.Name] = $p.Value }
+        }
+    } catch { }
+    return $st
+}
+
+function Save-VendorState {
+    if (-not $script:VendorStatePath) { return }
+    try { [System.IO.File]::WriteAllText($script:VendorStatePath, ([pscustomobject]$script:VendorState | ConvertTo-Json -Depth 3), (New-Object System.Text.UTF8Encoding($false))) } catch { }
+}
+
+function Get-VendorInfo([string]$Key) {
+    # Gespeichertes Release, sofern es zur aktuellen Angabe in programme.json passt
+    $cfg = $script:VendorCfg[$Key]
+    $st = $script:VendorState[$Key]
+    if (-not $cfg -or -not $st -or $st.repo -ne $cfg.Repo -or $st.muster -ne $cfg.Pattern) { return $null }
+    return $st
+}
+
+function Start-VendorCheck {
+    if ($script:VendorCfg.Count -eq 0 -or $script:VendorChecking) { return }
+    foreach ($e in $script:VendorConfigErrors) { Write-Log ((T 'programme.json, „hersteller“ bei {0}') -f $e) }
+    $script:VendorConfigErrors.Clear()
+    $todo = New-Object System.Collections.Generic.List[object]
+    foreach ($cfg in $script:VendorCfg.Values) {
+        $st = Get-VendorInfo $cfg.Id.ToLowerInvariant()
+        $last = $(if ($st) { Get-VendorDate ([string]$st.geprueft) })
+        if ($last -and [Math]::Abs(((Get-Date) - $last).TotalHours) -lt 20) { continue }   # heute schon nachgesehen
+        $todo.Add(@{ Id = $cfg.Id; Repo = $cfg.Repo; Pattern = $cfg.Pattern })
+    }
+    if ($todo.Count -eq 0) { return }
+    $script:VendorChecking = $true
+    Start-Worker -Kind 'vendorcheck' -P @{ Items = $todo.ToArray() } -OnDone {
+        param($r, $err)
+        $script:VendorChecking = $false
+        if ($err) { Write-Log ((T 'Suche nach Herstellerversionen fehlgeschlagen: {0}') -f $err) }
+        foreach ($x in @($r.Items)) {
+            if (-not $x) { continue }
+            $key = ([string]$x.Id).ToLowerInvariant()
+            $cfg = $script:VendorCfg[$key]
+            if (-not $cfg) { continue }
+            $title = $(if ($script:Items[$key]) { $script:Items[$key].Title } else { $x.Id })
+            if (-not $x.Ok) { Write-Log ((T 'Herstellerversion von {0} ({1}) nicht abrufbar: {2}') -f $title, $cfg.Repo, $x.Error); continue }
+            $script:VendorState[$key] = [pscustomobject]@{
+                repo = $cfg.Repo; muster = $cfg.Pattern; geprueft = (Get-Date).ToString('o'); tag = [string]$x.Tag; version = [string]$x.Version
+                veroeffentlicht = [string]$x.Published; seite = [string]$x.Release; datei = [string]$x.Asset; url = [string]$x.Url; sha256 = [string]$x.Sha256; groesse = [long]$x.Size
+            }
+            if (-not $x.Version) { Write-Log ((T 'Herstellerversion von {0}: aus dem Release „{1}“ lässt sich keine Versionsnummer lesen.') -f $title, $x.Tag) }
+            elseif (-not $x.Asset) { Write-Log ((T 'Herstellerversion von {0}: Im Release {1} passt keine Datei zu „{2}“.') -f $title, $x.Tag, $cfg.Pattern) }
+            elseif (-not $x.Sha256) { Write-Log ((T 'Herstellerversion von {0}: GitHub nennt für {1} keine Prüfsumme – sie wird deshalb nicht angeboten.') -f $title, $x.Asset) }
+        }
+        Save-VendorState
+        Update-VendorState
+    }
+}
+
+function Update-VendorState {
+    # Wird die Herstellerversion angeboten? Danach „Updates“ und Umstieg anpassen.
+    if ($script:VendorCfg.Count -eq 0) { return }
+    $now = Get-Date
+    foreach ($key in @($script:VendorCfg.Keys)) {
+        $cfg = $script:VendorCfg[$key]
+        $it = $script:Items[$key]
+        if (-not $it) { continue }
+        $st = Get-VendorInfo $key
+        $ver = $null; $note = ''; $log = ''
+        if ($st -and $st.version -and $st.url -and $st.sha256) {
+            $choco = [string]$it.LatestVersion
+            $gone = $it.ApprovalStatus -eq 'NotFound'
+            $pub = Get-VendorDate ([string]$st.veroeffentlicht)
+            if ($pub -and ($gone -or ($choco -and (Compare-VendorVersion $st.version $choco) -gt 0))) {
+                $days = [int][Math]::Floor(($now - $pub).TotalDays)
+                $since = $pub.ToString('d', $script:Culture)
+                if ($gone) {
+                    $ver = $st.version
+                    $note = (T 'Herstellerversion: Das Paket ist nicht (mehr) im Chocolatey-Katalog.') + ' '
+                    $log = (T '{0}: Das Paket ist nicht im Chocolatey-Katalog – angeboten wird die Herstellerversion {1}.') -f $it.Title, $st.version
+                } elseif ($days -ge $cfg.Wait) {
+                    $ver = $st.version
+                    $note = ((T 'Herstellerversion: Das Chocolatey-Paket steht noch auf {0}, obwohl Version {1} schon am {2} erschienen ist (vor {3} Tagen).') -f $choco, $st.version, $since, $days) + ' '
+                    $log = (T '{0}: Das Chocolatey-Paket ({1}) hängt seit {2} Tagen hinter der Herstellerversion {3} – angeboten wird die Herstellerversion.') -f $it.Title, $choco, $days, $st.version
+                } else {
+                    $log = (T '{0}: Version {1} gibt es seit dem {2} beim Hersteller, das Chocolatey-Paket steht noch auf {3}. Zieht es bis zum {4} nicht nach, bietet das Software-Center die Herstellerversion an.') -f $it.Title, $st.version, $since, $choco, $pub.AddDays($cfg.Wait).ToString('d', $script:Culture)
+                }
+                if ($ver) {
+                    $note += (T 'Installieren und Aktualisieren laufen deshalb über die Datei des Herstellers ({0}) – direkt von GitHub und mit Prüfsumme geprüft. Zieht das Paket nach, geht es dort wie gewohnt weiter.') -f $st.datei
+                }
+            }
+        }
+        $it.SetVendor($ver, $note)
+        # Update anbieten, wenn die Herstellerversion neuer ist als die installierte (und als ein Paket-Update)
+        $avail = $script:ChocoAvail[$key]
+        if ($ver -and $it.IsInstalled -and (Compare-VendorVersion $ver $it.InstalledVersion) -gt 0 -and
+            (-not $avail -or (Compare-VendorVersion $ver $avail) -gt 0)) { $avail = $ver }
+        if ($it.AvailableVersion -ne $avail) { $it.AvailableVersion = $avail }
+        # Im Protokoll nur, wenn sich etwas geändert hat
+        if ($log -and $script:VendorLogged[$key] -ne $log) { Write-Log $log }
+        $script:VendorLogged[$key] = $log
+    }
+    Sync-UpdateList
+    Update-ForeignModes
+}
+
+function Get-VendorOffer($It, [string]$Action) {
+    # Die Herstellerversion für diesen Vorgang – oder $null, dann gilt das Paket aus dem Katalog
+    if (-not $It -or -not $It.HasVendorVersion) { return $null }
+    $cfg = $script:VendorCfg[$It.Key]
+    $st = Get-VendorInfo $It.Key
+    if (-not $cfg -or -not $st) { return $null }
+    $v = $It.VendorVersion
+    $use = switch ($Action) {
+        'install' { -not $It.IsInstalled }
+        'adopt'   { -not $It.IsInstalled -and $It.ForeignMode -ne 'register' }
+        'update'  { $It.IsInstalled -and $It.AvailableVersion -eq $v }
+        'repair'  { $It.IsInstalled -and (Compare-VendorVersion $v $It.InstalledVersion) -eq 0 }
+        default   { $false }
+    }
+    if (-not $use) { return $null }
+    return [pscustomobject]@{
+        Id = $It.Id; Title = $It.Title; Version = $v; Repo = $cfg.Repo; Owner = $cfg.Repo.Split('/')[0]
+        Release = [string]$st.seite; Asset = [string]$st.datei; Url = [string]$st.url; Sha256 = [string]$st.sha256
+        FileType = $cfg.Type; Args = $cfg.Args; ChocoVersion = [string]$It.LatestVersion
+    }
+}
+
+function Start-VendorPack($Op, $Offer) {
+    # Vor dem choco-Aufruf: das Paket der Herstellerversion erzeugen (im Hintergrund, dauert ein paar Sekunden)
+    $script:Preparing = $true
+    $Op.Item.StatusText = (T 'Bereite die Herstellerversion vor …')
+    Start-Worker -Kind 'vendorpack' -P @{ File = $script:Choco; Dir = $script:VendorSourceDir; Offer = $Offer } -Context @{ Op = $Op; Offer = $Offer } -OnDone {
+        param($r, $err, $ctx)
+        $script:Preparing = $false
+        $op = $ctx.Op
+        if ($script:OpQueue.Count -eq 0 -or $script:OpQueue[0] -ne $op) { Step-Queue; return }   # inzwischen abgebrochen
+        if ($r -and $r.Ok) {
+            $op.Vendor = $ctx.Offer
+            $op.Item.StatusText = (T 'In der Warteschlange …')
+        } else {
+            $msg = $(if ($r -and $r.Error) { $r.Error } else { $err })
+            [void]$script:OpQueue.Remove($op)
+            $script:BatchDone++
+            $script:BatchErrors++
+            $op.Item.Phase = 'error'
+            $op.Item.StatusText = '✗ ' + (T 'Die Herstellerversion konnte nicht vorbereitet werden – Details im Protokoll.')
+            $op.Item.StatusColor = '#C42B1C'
+            Write-OpLog $op ((T 'FEHLER: Die Herstellerversion von {0} konnte nicht vorbereitet werden: {1}') -f $op.Item.Title, $msg)
+        }
+        Step-Queue
+    }
 }
 #endregion
 
@@ -4760,7 +5140,7 @@ function Update-Catalog {
         if ($c -and $c.d) { try { $fresh = ([datetime]$c.d) -gt $limit } catch { } }
         if (-not $fresh) { $missing.Add($it.Id) }
     }
-    if ($missing.Count -eq 0) { Update-ForeignModes; return }
+    if ($missing.Count -eq 0) { Update-VendorState; Update-ForeignModes; return }
     # auf bis zu drei Hintergrund-Arbeiter verteilen
     $n = [Math]::Min(3, $missing.Count)
     $script:CatalogPending = $n
@@ -4780,6 +5160,7 @@ function Update-Catalog {
             if ($script:CatalogPending -le 0) {
                 $script:CatalogPending = 0
                 Save-CatalogCache
+                Update-VendorState
                 Sync-InstalledList
                 Sync-UpdateList
                 Update-ForeignModes
@@ -4810,16 +5191,19 @@ function Set-OutdatedState([string[]]$Lines) {
         }
     }
     foreach ($k in @($map.Keys)) { [void](Get-PkgItem $map[$k][0]) }
+    $script:ChocoAvail = @{}
     foreach ($it in @($script:Items.Values)) {
         if ($map.ContainsKey($it.Key)) {
             $e = $map[$it.Key]
             $it.IsPinned = [bool]$e[2]
             $it.AvailableVersion = $e[1]
+            $script:ChocoAvail[$it.Key] = $e[1]
         } else {
             $it.AvailableVersion = $null
         }
     }
     $script:OutdatedLoaded = $true
+    Update-VendorState   # Herstellerversion als Update (ruft Sync-UpdateList auf)
     Sync-UpdateList
     Invoke-SelfUpdate
 }
@@ -4895,8 +5279,8 @@ function Add-Operation([string]$Action, $Item, [switch]$Force, [switch]$Front, [
             }
         }
     }
-    # Nicht freigegebene Pakete nur nach ausdrücklicher Bestätigung
-    if (-not $NoConfirm -and $Action -in 'install', 'update', 'adopt' -and $Item.ApprovalLevel -ge 2 -and -not $Item.IsSystem) {
+    # Nicht freigegebene Pakete nur nach ausdrücklicher Bestätigung (die Herstellerversion kommt nicht aus dem Katalog)
+    if (-not $NoConfirm -and $Action -in 'install', 'update', 'adopt' -and $Item.ApprovalLevel -ge 2 -and -not $Item.IsSystem -and -not (Get-VendorOffer $Item $Action)) {
         $q = ((T '„{0}“ – {1}') -f $Item.Title, $Item.ApprovalText) + "`n`n" + $Item.ApprovalTip + "`n`n" + (T 'Trotzdem fortfahren?')
         if ((Show-Message $q -Buttons YesNo -Icon Warning -Owner $script:Window) -ne 'Yes') { return }
         if ($Item.IsBusy) { return }
@@ -4913,6 +5297,7 @@ function Add-Operation([string]$Action, $Item, [switch]$Force, [switch]$Front, [
         Output = (New-Object System.Collections.Generic.List[string]); LastSec = -1; Stalled = $false; Cancelling = $false
         Checked = $false; RestartPaths = @(); Front = [bool]$Front
         Seq = $script:OpSeq; Entry = $null; ArgsOverride = $override; Args = ''
+        Vendor = $null; VendorDone = $false   # Herstellerversion: Angebot und ob das Paket dafür schon erzeugt ist
     }
     $idx = $script:ActivityList.IndexOf($Item)
     if ($idx -ge 0) { $script:ActivityList.Move($idx, $script:ActivityList.Count - 1) } else { $script:ActivityList.Add($Item) }
@@ -5084,6 +5469,15 @@ function Show-About {
 
 function Get-ChocoArguments($Op) {
     $it = $Op.Item
+    # Herstellerversion: das selbst erzeugte Paket aus dem Ordner dieser Sitzung (Paket-Parameter gelten dafür nicht)
+    $v = $Op.Vendor
+    if (-not $v -and -not $Op.VendorDone) { $v = Get-VendorOffer $it $Op.Action }   # Vorschau in der Konsole
+    if ($v) {
+        $verb = $(if ($Op.Action -eq 'update') { 'upgrade' } else { 'install' })
+        $a = '{0} "{1}" -y --version="{2}" --source="{3}"' -f $verb, $it.Id, $v.Version, $script:VendorSourceDir
+        if ($Op.Action -eq 'repair' -or $Op.Force) { $a += ' --force' }
+        return $a
+    }
     if ($Op.Action -eq 'uninstall') {
         $ids = @('"' + $it.Id + '"')
         foreach ($suffix in '.install', '.portable') {
@@ -5277,6 +5671,8 @@ function Show-ItemMenu($Item, $Button) {
             $entries.Add(@(('variant:' + $o.Id), ((T 'Umsteigen auf „{0}“ ({1}) …') -f $m.Title, $o.Label), 0xE8AB))
         }
     }
+    $vi = Get-VendorInfo $Item.Key
+    if ($vi -and $vi.seite) { $entries.Add(@('vendorpage', ((T 'Release beim Hersteller ansehen ({0})') -f $vi.tag), 0xE774)) }
     if ($Item.IsInstalled) { $entries.Add(@('reinstall', (T 'Reparieren (neu installieren) …'), 0xE90F)) }
     if ($Item.CanUninstall) { $entries.Add(@('uninstall', (T 'Entfernen …'), 0xE74D)) }
     if ($Item.HasLog) { $entries.Add(@('log', (T 'Protokoll anzeigen'), 0xE8A5)) }
@@ -5315,6 +5711,7 @@ function Invoke-MenuAction($Item, [string]$Action) {
     }
     switch ($Action) {
         'details'   { Show-PackageDetails $Item }
+        'vendorpage' { $vi = Get-VendorInfo $Item.Key; if ($vi -and $vi.seite) { Open-Url ([string]$vi.seite) } }
         'togglepin' { Invoke-Pin $Item (-not $Item.IsPinned) }
         'log'   { Show-ItemLog $Item }
         'uninstall' {
@@ -5341,6 +5738,12 @@ function Step-Queue {
         if ($e -and -not $e.Include) { Skip-Operation $op (T 'Übersprungen – in der Konsole abgewählt'); Step-Queue; return }
         if ($e -and $e.IsEdited -and -not $e.IsValid) { Skip-Operation $op (T 'Übersprungen – der geänderte Befehl muss mit „choco“ beginnen'); Step-Queue; return }
         if (-not $op.Checked -and (Test-NeedsRunningCheck $op)) { Start-RunningCheck $op; return }
+        if (-not $op.VendorDone) {
+            # Herstellerversion: erst das Paket dafür erzeugen
+            $op.VendorDone = $true
+            $offer = Get-VendorOffer $op.Item $op.Action
+            if ($offer) { Start-VendorPack $op $offer; return }
+        }
         $script:OpQueue.RemoveAt(0)
         $script:CurrentOp = $op
         $it = $op.Item
@@ -5357,6 +5760,10 @@ function Step-Queue {
         Write-OpLog $op ''
         Write-OpLog $op ('==== {0}: {1} ====' -f (Get-ActionText $op.Action 'title'), $it.Title)
         if ($edited) { Write-OpLog $op (T 'Befehl wurde in der Konsole geändert.') }
+        if ($op.Vendor) {
+            $vo = $op.Vendor
+            Write-OpLog $op ((T 'Herstellerversion {0}: {1} von {2} (SHA256 {3}). Das Chocolatey-Paket ist auf Version {4} stehen geblieben.') -f $vo.Version, $vo.Asset, $vo.Release, $vo.Sha256, $(if ($vo.ChocoVersion) { $vo.ChocoVersion } else { '?' }))
+        }
         $op.Args = $chocoArgs
         Write-OpLog $op "> choco $chocoArgs"
         # choco läuft direkt (ohne Hintergrund-Runspace) und wird im Timer überwacht – so lässt es sich jederzeit abbrechen.
@@ -5477,10 +5884,12 @@ function Complete-Operation($Op) {
             'update' {
                 if ($it.AvailableVersion) { $it.InstalledVersion = $it.AvailableVersion }
                 $it.AvailableVersion = $null
+                $script:ChocoAvail.Remove($it.Key)
             }
             'uninstall' {
                 $it.InstalledVersion = $null
                 $it.AvailableVersion = $null
+                $script:ChocoAvail.Remove($it.Key)
             }
             'repair' {
                 $it.IsBroken = $false
@@ -5496,6 +5905,7 @@ function Complete-Operation($Op) {
                 [void]$script:ForeignList.Remove($it)
             }
         }
+        if ($Op.Vendor -and $Op.Action -in 'install', 'adopt') { $it.InstalledVersion = $Op.Vendor.Version }
         # Vorgabe aus programme.json: nach der Installation von Updates ausnehmen
         if ($Op.Action -in 'install', 'adopt' -and $it.NoUpdates -and -not $it.IsPinned) { Invoke-Pin $it $true }
         if ($it.Key -eq 'chocolatey' -and $Op.Action -eq 'update') { Update-ChocoVersion }
@@ -7045,6 +7455,7 @@ function Start-Init {
         Update-Installed
         Update-Outdated
         Step-Queue
+        Start-VendorCheck
     }
 }
 
@@ -7077,6 +7488,7 @@ function Set-RecItem($It, $P, $V, [int]$Index) {
     $It.InstallArgs = [string](& $pick 'installArgumente')
     $It.NoUpdates = [bool](& $pick 'keineUpdates')
     $e = & $pick 'erkennung'; if ($e) { $It.DetectPattern = [string]$e }
+    $h = & $pick 'hersteller'; if ($h) { Set-VendorConfig $It $h }
     $It.SortIndex = $Index
 }
 
@@ -7228,6 +7640,7 @@ $ui.BtnAppUpdateCheck.Add_Click({ Start-SelfUpdateCheck $true })
 $ui.BtnAppReleaseNotes.Add_Click({ Open-Url (Get-SelfReleaseUrl) })
 if ($dataDir) { $script:SelfStatePath = Join-Path $dataDir 'selbstupdate.json' }
 $script:SelfState = Read-SelfUpdateState
+$script:VendorState = Read-VendorState
 $script:LangLoading = $true
 $ui.LangSelect.SelectedIndex = $(if ($script:Lang -eq 'en') { 1 } else { 0 })
 $script:LangLoading = $false
@@ -7302,6 +7715,8 @@ $script:Window.Add_Closing({
         try { Write-OpLog $script:CurrentOp (T 'Software-Center wird beendet – laufender Vorgang wird abgebrochen.') } catch { }
         $script:CurrentOp.Runner.Kill()
     }
+    # Selbst erzeugte Pakete der Herstellerversionen (Chocolatey hat seine Kopie unter lib\)
+    if (Test-Path -LiteralPath $script:VendorSourceDir) { Remove-Item -LiteralPath $script:VendorSourceDir -Recurse -Force -ErrorAction SilentlyContinue }
 })
 
 $script:Window.Add_PreviewKeyDown({

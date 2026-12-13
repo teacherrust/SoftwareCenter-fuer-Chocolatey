@@ -40,6 +40,8 @@
     { "id": "filius", "name": "Filius", "kategorie": "Unterricht & Naturwissenschaft", "beschreibung": "Lernsoftware zu Rechnernetzen: Netzwerke aufbauen und simulieren.", "beschreibung_en": "Learning software for computer networks: build and simulate networks.", "grundausstattung": false },
     { "id": "qgis", "name": "QGIS", "kategorie": "Unterricht & Naturwissenschaft", "beschreibung": "Geoinformationssystem zum Erstellen und Auswerten von Karten.", "beschreibung_en": "Geographic information system for creating and analysing maps.", "grundausstattung": false },
     { "id": "cura-new", "name": "UltiMaker Cura", "kategorie": "Unterricht & Naturwissenschaft", "beschreibung": "Slicer: bereitet 3D-Modelle für den 3D-Drucker vor.", "beschreibung_en": "Slicer: prepares 3D models for the 3D printer.", "grundausstattung": false },
+    { "id": "freecad", "name": "FreeCAD", "kategorie": "Unterricht & Naturwissenschaft", "beschreibung": "Parametrisches 3D-CAD: Bauteile konstruieren, z. B. für den 3D-Drucker.", "beschreibung_en": "Parametric 3D CAD: design parts, e.g. for the 3D printer.", "grundausstattung": false,
+      "hersteller": { "github": "FreeCAD/FreeCAD", "datei": "FreeCAD_*-Windows-x86_64*-installer.exe", "installArgumente": "/S", "wartezeit": 14 } },
 
     { "id": "thonny", "name": "Thonny", "kategorie": "Programmierung", "beschreibung": "Einsteigerfreundliche Entwicklungsumgebung für Python.", "beschreibung_en": "Beginner-friendly development environment for Python.", "grundausstattung": false },
     { "id": "python3", "name": "Python 3", "kategorie": "Programmierung", "beschreibung": "Die Programmiersprache Python.", "beschreibung_en": "The Python programming language.", "grundausstattung": false },
