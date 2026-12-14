@@ -745,6 +745,8 @@ Vom Software-Center erzeugt: Herstellerversion von {0}, weil das Chocolatey-Pake
 Quelle: {0} ⇒ Source: {0}
 Herstellerversion, vom Software-Center erzeugt: {0} von {1} (SHA256 {2}). Das Chocolatey-Paket war zu diesem Zeitpunkt auf Version {3}. ⇒ Vendor version, created by the Software-Center: {0} from {1} (SHA256 {2}). At that time the Chocolatey package was at version {3}.
 choco pack meldet Code {0}: {1} ⇒ choco pack reports code {0}: {1}
+Vom Software-Center erzeugt: übernommene Herstellerversion von {0}. Entfernt genau den Eintrag „{1}“ unter „Apps“. ⇒ Created by the Software-Center: adopted vendor version of {0}. Removes exactly the entry “{1}” under “Apps”.
+Unbekannter Deinstallationsbefehl: {0} ⇒ Unknown uninstall command: {0}
 '@
 }
 
@@ -2596,6 +2598,31 @@ switch ($Kind) {
                 '}',
                 'Install-ChocolateyPackage @packageArgs') -join "`r`n"
             [System.IO.File]::WriteAllText((Join-Path $src 'tools\chocolateyinstall.ps1'), $installPs + "`r`n", $utf8)
+            if ($o.UninstallKey) {
+                # Übernommen ohne Installation: Chocolatey kennt dann keine Registry-Einträge des Programms. Dieses Skript
+                # entfernt beim Deinstallieren genau den Eintrag unter „Apps“, den der Umstieg gefunden hat.
+                $uninstallPs = @(
+                    ('# ' + ((T 'Vom Software-Center erzeugt: übernommene Herstellerversion von {0}. Entfernt genau den Eintrag „{1}“ unter „Apps“.') -f $o.Title, $o.UninstallKey)),
+                    '$ErrorActionPreference = ''Stop''',
+                    ("`$keyName = '" + (& $q $o.UninstallKey) + "'"),
+                    ("`$silentArgs = '" + (& $q $(if ($o.FileType -eq 'msi') { '/qn /norestart' } else { $o.Args })) + "'"),
+                    '$entry = $null',
+                    'foreach ($root in ''HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall'', ''HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall'') {',
+                    '  $path = Join-Path $root $keyName',
+                    '  if (Test-Path -LiteralPath $path) { $entry = Get-ItemProperty -LiteralPath $path; break }',
+                    '}',
+                    'if (-not $entry) { Write-Warning "$env:ChocolateyPackageName has already been uninstalled by other means."; return }',
+                    'if ($entry.WindowsInstaller -eq 1 -and $keyName -match ''^\{[0-9A-Fa-f-]{36}\}$'') {',
+                    '  Uninstall-ChocolateyPackage -PackageName $env:ChocolateyPackageName -FileType ''msi'' -SilentArgs "$keyName /qn /norestart" -File '''' -ValidExitCodes @(0, 1605, 1614, 1641, 3010)',
+                    '  return',
+                    '}',
+                    '$cmd = [string]$entry.QuietUninstallString',
+                    'if ($cmd) { $silentArgs = '''' } else { $cmd = [string]$entry.UninstallString }',
+                    'if ($cmd -match ''^\s*"([^"]+)"\s*(.*)$'' -or $cmd -match ''^\s*(.+?\.exe)\s*(.*)$'') { $file = $matches[1]; $rest = $matches[2] }',
+                    ("else { throw ('" + (& $q (T 'Unbekannter Deinstallationsbefehl: {0}')) + "' -f `$cmd) }"),
+                    'Uninstall-ChocolateyPackage -PackageName $env:ChocolateyPackageName -FileType ''exe'' -SilentArgs (($rest + '' '' + $silentArgs).Trim()) -File $file -ValidExitCodes @(0, 1641, 3010)') -join "`r`n"
+                [System.IO.File]::WriteAllText((Join-Path $src 'tools\chocolateyuninstall.ps1'), $uninstallPs + "`r`n", $utf8)
+            }
             $desc = (T 'Herstellerversion, vom Software-Center erzeugt: {0} von {1} (SHA256 {2}). Das Chocolatey-Paket war zu diesem Zeitpunkt auf Version {3}.') -f $o.Asset, $o.Release, $o.Sha256, $(if ($o.ChocoVersion) { $o.ChocoVersion } else { '?' })
             $nuspec = @(
                 '<?xml version="1.0" encoding="utf-8"?>',
@@ -4262,6 +4289,7 @@ $script:VendorState    = @{}      # zuletzt gefundenes Release je Paket (gespeic
 $script:VendorLogged   = @{}
 $script:VendorChecking = $false
 $script:ChocoAvail     = @{}      # Updates laut „choco outdated“ (ohne Herstellerversionen)
+$script:ForeignKeys    = @{}      # Umstieg: Paket-ID (klein) -> Name des Eintrags unter „Apps“ (Uninstall-Schlüssel)
 # Ordner für die selbst erzeugten Pakete: je Sitzung neu im TEMP-Ordner des (Administrator-)Kontos, beim Beenden gelöscht
 $script:VendorSourceDir = Join-Path $env:TEMP ('SoftwareCenter-Hersteller-' + [guid]::NewGuid().ToString('N'))
 
@@ -4801,6 +4829,7 @@ function Set-ForeignState($Entries) {
         $it.ForeignName = $e.Name
         $it.ForeignVersion = $e.Version
         $it.ForeignScope = $e.Scope
+        $script:ForeignKeys[$key] = [string]$e.Key   # Eintrag unter „Apps“ (für die Übernahme als Herstellerversion)
         $it.ForeignMode = Get-ForeignMode $it
         $it.IsForeign = $true
         $it.RaiseForeign()
@@ -4989,23 +5018,37 @@ function Update-VendorState {
 
 function Get-VendorOffer($It, [string]$Action) {
     # Die Herstellerversion für diesen Vorgang – oder $null, dann gilt das Paket aus dem Katalog
-    if (-not $It -or -not $It.HasVendorVersion) { return $null }
+    if (-not $It) { return $null }
     $cfg = $script:VendorCfg[$It.Key]
     $st = Get-VendorInfo $It.Key
-    if (-not $cfg -or -not $st) { return $null }
-    $v = $It.VendorVersion
-    $use = switch ($Action) {
-        'install' { -not $It.IsInstalled }
-        'adopt'   { -not $It.IsInstalled -and $It.ForeignMode -ne 'register' }
-        'update'  { $It.IsInstalled -and $It.AvailableVersion -eq $v }
-        'repair'  { $It.IsInstalled -and (Compare-VendorVersion $v $It.InstalledVersion) -eq 0 }
-        default   { $false }
+    if (-not $cfg -or -not $st -or -not $st.version -or -not $st.url -or -not $st.sha256) { return $null }
+    $register = $false
+    $uninstallKey = ''
+    if ($Action -eq 'adopt' -and $It.ForeignMode -eq 'register') {
+        # Von Hand installiert und neuer als das Paket im Katalog: Ist es genau die Version des Herstellers, wird sie als
+        # Herstellerversion übernommen (ohne Installation, auch vor Ablauf der Wartezeit). Sonst stünde in Chocolatey die
+        # ältere Version aus dem Katalog – „Reparieren“ würde dann diese installieren und „Entfernen“ fände das Programm nicht.
+        $uninstallKey = [string]$script:ForeignKeys[$It.Key]
+        if ($It.IsInstalled -or -not $uninstallKey -or (Compare-VendorVersion $It.ForeignVersion $st.version) -ne 0) { return $null }
+        $v = [string]$st.version
+        $register = $true
+    } else {
+        if (-not $It.HasVendorVersion) { return $null }
+        $v = $It.VendorVersion
+        $use = switch ($Action) {
+            'install' { -not $It.IsInstalled }
+            'adopt'   { -not $It.IsInstalled }
+            'update'  { $It.IsInstalled -and $It.AvailableVersion -eq $v }
+            'repair'  { $It.IsInstalled -and (Compare-VendorVersion $v $It.InstalledVersion) -eq 0 }
+            default   { $false }
+        }
+        if (-not $use) { return $null }
     }
-    if (-not $use) { return $null }
     return [pscustomobject]@{
         Id = $It.Id; Title = $It.Title; Version = $v; Repo = $cfg.Repo; Owner = $cfg.Repo.Split('/')[0]
         Release = [string]$st.seite; Asset = [string]$st.datei; Url = [string]$st.url; Sha256 = [string]$st.sha256
         FileType = $cfg.Type; Args = $cfg.Args; ChocoVersion = [string]$It.LatestVersion
+        Register = $register; UninstallKey = $uninstallKey
     }
 }
 
@@ -5476,6 +5519,7 @@ function Get-ChocoArguments($Op) {
         $verb = $(if ($Op.Action -eq 'update') { 'upgrade' } else { 'install' })
         $a = '{0} "{1}" -y --version="{2}" --source="{3}"' -f $verb, $it.Id, $v.Version, $script:VendorSourceDir
         if ($Op.Action -eq 'repair' -or $Op.Force) { $a += ' --force' }
+        if ($v.Register) { $a += ' --skip-automation-scripts' }   # Umstieg: schon installiert, nur übernehmen
         return $a
     }
     if ($Op.Action -eq 'uninstall') {

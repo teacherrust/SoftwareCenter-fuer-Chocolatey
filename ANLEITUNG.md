@@ -111,7 +111,7 @@ Was beim Übernehmen passiert:
 |---|---|
 | älter als im Katalog | Chocolatey installiert die aktuelle Version darüber. Das Programm wird also gleichzeitig aktualisiert. |
 | gleich | Chocolatey installiert dieselbe Version darüber. Nichts ändert sich, aber Chocolatey verwaltet es ab jetzt. |
-| neuer als im Katalog | Nur übernehmen, nichts installieren (`--skip-automation-scripts`). Das nächste Paket-Update aktualisiert es dann normal. |
+| neuer als im Katalog | Nur übernehmen, nichts installieren (`--skip-automation-scripts`). Das nächste Paket-Update aktualisiert es dann normal. Ist für das Programm eine Herstellerversion eingerichtet (siehe unten) und entspricht die gefundene Version genau dem Release des Herstellers, wird sie als Herstellerversion übernommen. Dann zeigt das Software-Center die richtige Version, und „Entfernen“ deinstalliert genau das gefundene Programm. |
 | nur für einen Benutzer installiert | Erscheint mit Hinweis, wird bei „Alle übernehmen“ ausgelassen. Einzeln übernommen, wird es für alle Benutzer installiert. Die Benutzer-Version am besten vorher selbst deinstallieren. |
 
 Einstellungen, Lesezeichen und Daten bleiben dabei erhalten. Die Installer schreiben über die vorhandene Installation. Ist ein Programm geöffnet, fragt das Software-Center wie bei Updates nach, ob es geschlossen werden soll. Programme aus dem Microsoft Store und unbekannte Programme bleiben unverändert.
@@ -220,7 +220,7 @@ Ein Eintrag sieht so aus:
   ```json
   "hersteller": { "github": "FreeCAD/FreeCAD", "datei": "FreeCAD_*-Windows-x86_64*-installer.exe", "installArgumente": "/S", "wartezeit": 14 }
   ```
-  - `github`: das Projekt auf GitHub als `Besitzer/Projekt`. Die ganze Adresse `https://github.com/…` geht auch.
+  - `github`: das Projekt auf GitHub als `Besitzer/Projekt`. Die ganze Adresse geht auch, z. B. `https://github.com/FreeCAD/FreeCAD`.
   - `datei`: Muster für den Dateinamen im Release. `*` steht für beliebige Zeichen. Das Muster muss auf `.exe` oder `.msi` enden. Die erste passende Datei zählt. Am besten so allgemein, dass es auch zu künftigen Releases passt, und so genau, dass keine andere Datei passt (z. B. die ARM-Version).
   - `installArgumente`: Parameter für die Installation ohne Rückfragen. Bei `.exe` Pflicht, meist `/S` (NSIS-Installer) oder `/VERYSILENT /NORESTART` (Inno Setup). Bei `.msi` ist `/qn /norestart` voreingestellt.
   - `wartezeit` *(optional)*: Tage nach dem Erscheinen beim Hersteller, ab denen die Herstellerversion angeboten wird, wenn das Paket nicht nachgezogen hat. Standard: 14.
